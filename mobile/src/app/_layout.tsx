@@ -1,3 +1,4 @@
+import { WalkSync } from '../walks/WalkSync';
 import { SessionProvider } from '../auth/SessionProvider';
 import { router, Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -22,6 +23,7 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <SessionProvider>
+        <WalkSync />
  <StatusBar style="dark" />
       <Stack screenOptions={{
         headerStyle: { backgroundColor: '#F7F4EC' },

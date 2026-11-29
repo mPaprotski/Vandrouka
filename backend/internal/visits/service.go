@@ -28,6 +28,7 @@ type Location struct {
 type Input struct {
 	PhotoID  string   `json:"photo_id"`
 	Location Location `json:"location"`
+	WalkID   string   `json:"walk_id,omitempty"`
 }
 type Result struct {
 	Visit     Visit `json:"visit"`
@@ -127,6 +128,13 @@ func (s *Service) Confirm(ctx context.Context, owner, place int64, key string, i
 	if owner < 1 || place < 1 || !ValidLocation(l) || received.IsZero() {
 		return Result{}, ErrInvalid
 	}
+	if in.WalkID != "" {
+		walk, e := uuid.Parse(in.WalkID)
+		if e != nil || len(in.WalkID) != 36 || !strings.EqualFold(walk.String(), in.WalkID) {
+			return Result{}, ErrInvalid
+		}
+		in.WalkID = walk.String()
+	}
 	in.PhotoID = photo.String()
 	in.Location.ObservedAt = l.ObservedAt.UTC()
 	// Normalize negative zero and equivalent offsets/numeric JSON representations.
@@ -139,6 +147,8 @@ func (s *Service) Confirm(ctx context.Context, owner, place int64, key string, i
 	if in.Location.AccuracyM == 0 {
 		in.Location.AccuracyM = 0
 	}
+	// Keep walk_id omittable and retain the pre-diary field order so existing
+	// confirmations without a walk have exactly the same idempotency hash.
 	body, err := json.Marshal(struct {
 		Place int64
 		Input Input

@@ -29,6 +29,7 @@ import (
 	"github.com/yourname/vandrouka/backend/internal/routing"
 	"github.com/yourname/vandrouka/backend/internal/store"
 	"github.com/yourname/vandrouka/backend/internal/visits"
+	"github.com/yourname/vandrouka/backend/internal/walks"
 )
 
 func main() {
@@ -146,6 +147,7 @@ func run() error {
 	r.Group(func(r chi.Router) {
 		r.Use(apihttp.AuthResponses(10 * time.Second))
 		apihttp.RegisterVisits(r, authentication, confirmations)
+		apihttp.RegisterWalks(r, authentication, walks.Postgres{Pool: pool})
 		apihttp.RegisterProgress(r, authentication, progress.Postgres{Pool: pool})
 		apihttp.RegisterExploration(r, authentication, exploration.Postgres{Pool: pool})
 		apihttp.RegisterHistory(r, authentication, history.Postgres{Pool: pool})

@@ -27,6 +27,9 @@ test('walk restores account-bound snapshot, pause and 0-XP progress after restar
  await restarted.finish(id,11000);
  assert.equal(elapsedWalk(await restarted.read(),50000),4000);
  const next='00000000-0000-4000-8000-000000000002';
+ await assert.rejects(restarted.start(next,request,variant,'Europe/Minsk',12000));
+ const finished=await restarted.read();
+ await restarted.reconcile(finished,{...finished,serverRevision:1,pendingActions:[]});
  await restarted.start(next,request,variant,'Europe/Minsk',12000);
  await restarted.confirm(id,outcome);
  assert.deepEqual((await restarted.read()).visits,{});
@@ -40,4 +43,76 @@ test('failed new journal write preserves previous record and replay can finish i
  assert.deepEqual((await restarted.read()).visits,{});
  setFail(false);await restarted.confirm(id,outcome);assert.deepEqual((await restarted.read()).visits,{'7':19});
  await restarted.close();await assert.rejects(restarted.confirm(id,outcome));
+});
+
+const action=(suffix,kind,at)=>({id:`00000000-0000-4000-8000-${String(suffix).padStart(12,'0')}`,kind,observed_at:new Date(at).toISOString()});
+
+test('sync acknowledges one action while preserving edits made during the request',async()=>{
+ const {store,files}=setup();
+ const created=await store.start(id,request,variant,'Europe/Minsk',1000);
+ await store.reconcile(created,{...created,serverRevision:1});
+ const paused=await store.enqueue(id,action(10,'pause',3000));
+ const resumed=await store.enqueue(id,action(11,'resume',9000));
+ const finished=await store.enqueue(id,action(12,'finish',11000));
+ assert.deepEqual(finished.pendingActions.map(a=>a.revision),[1,2,3]);
+ const first=await store.reconcile(paused,{...paused,serverRevision:2,pendingActions:[]},paused.pendingActions[0].id);
+ assert.equal(first.status,'finished');
+ assert.equal(first.finishedAt,11000);
+ assert.equal(first.pausedMs,6000);
+ assert.deepEqual(first.pendingActions.map(a=>a.kind),['resume','finish']);
+ assert.deepEqual(first.pendingActions.map(a=>a.revision),[2,3]);
+ const restarted=createWalkStore('https://api.test',1,files);
+ const saved=await restarted.read();
+ assert.deepEqual(saved.pendingActions,first.pendingActions);
+ await assert.rejects(restarted.reconcile(paused,{...paused,serverRevision:2,pendingActions:[]},paused.pendingActions[0].id));
+ const second=await restarted.reconcile(saved,{...resumed,serverRevision:3,pendingActions:[]},saved.pendingActions[0].id);
+ assert.equal(second.status,'finished');
+ assert.equal(second.pendingActions.length,1);
+ const final=await restarted.reconcile(second,{...finished,serverRevision:4,pendingActions:[]},second.pendingActions[0].id);
+ assert.equal(final.serverRevision,4);
+ assert.deepEqual(final.pendingActions,[]);
+ assert.equal(elapsedWalk(final,90000),4000);
+ await restarted.start('00000000-0000-4000-8000-000000000002',request,variant,'Europe/Minsk',12000);
+});
+
+test('legacy import remains frozen while offline actions and local progress accumulate',async()=>{
+ const {store,slots,files}=setup();
+ const old=await store.start(id,request,variant,'Europe/Minsk',1000);
+ delete old.serverRevision; delete old.pendingActions;
+ slots[old.revision%2]=JSON.stringify(old);
+ const paused=await store.enqueue(id,action(20,'pause',3000));
+ await store.confirm(id,outcome);
+ const resumed=await store.enqueue(id,action(21,'resume',9000));
+ assert.equal(resumed.serverRevision,0);
+ assert.equal(resumed.legacyImport.status,'active');
+ assert.deepEqual(resumed.legacyImport.visits,{});
+ assert.deepEqual(resumed.visits,{'7':19});
+ assert.equal(resumed.legacyImport.pausedMs,0);
+ assert.deepEqual(resumed.pendingActions.map(a=>a.revision),[1,2]);
+ const restored=await createWalkStore('https://api.test',1,files).read();
+ assert.deepEqual(restored.legacyImport,paused.legacyImport);
+ const imported=await store.reconcile(old,{...old,serverRevision:1,pendingActions:[]});
+ assert.equal(imported.status,'active');
+ assert.equal(imported.pausedMs,6000);
+ assert.equal(imported.pendingActions.length,2);
+});
+
+test('explicit replacement cannot overwrite new local edits and closed stores reject late replies',async()=>{
+ const {store}=setup();
+ const created=await store.start(id,request,variant,'Europe/Minsk',1000);
+ await store.enqueue(id,action(30,'pause',3000));
+ await assert.rejects(store.replace(created,{...created,serverRevision:2}));
+ assert.equal((await store.read()).status,'paused');
+ const current=await store.read();
+ await store.close();
+ await assert.rejects(store.reconcile(current,{...current,serverRevision:2}));
+});
+
+test('old action journals recover original revisions and reject duplicate action IDs',async()=>{
+ const {store}=setup();
+ const saved=await store.start(id,request,variant,'Europe/Minsk',1000);
+ const raw={...saved,serverRevision:5,pendingActions:[action(40,'pause',3000),action(41,'resume',9000)]};
+ assert.deepEqual(decodeSavedWalk(JSON.stringify(raw),'https://api.test',1).pendingActions.map(a=>a.revision),[5,6]);
+ raw.pendingActions[1]=raw.pendingActions[0];
+ assert.throws(()=>decodeSavedWalk(JSON.stringify(raw),'https://api.test',1));
 });

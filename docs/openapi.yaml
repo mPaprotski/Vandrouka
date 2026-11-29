@@ -1377,20 +1377,23 @@ paths:
     post:
       summary: Confirm a visit with a ready photo and fresh location
       x-implementation-status: implemented
-      description: 'Owner comes from the session. Same owner/key and normalized payload
-        replay the stored outcome, including a rejection. Changed payload with the
-        same key returns 409. First confirmed place gives 100 XP; later visits give
-        0. Visit and award commit atomically. GPS defaults are distance <= 50 m, accuracy
-        <= 30 m, observed_at in [received_at - 120 s, received_at + 30 s], inclusive
-        and without rounding. Failure precedence is inactive_place, photo_not_ready,
-        poor_accuracy, stale_location, future_location, too_far. Missing/foreign/deleted
-        photo is 404; a photo already used for confirmation is 409 photo_already_used.
-        Resource checks precede business validation. Replay precedes resource checks
-        and never reevaluates GPS. Canonical UUID case, UTC timestamps and parsed
-        numbers form the request hash. Cache-Control is no-store; raw GPS and storage
-        keys are never returned. Per-process limits: 30 authenticated attempts/minute/owner;
-        4 concurrent confirmations globally; 429 with Retry-After. Retries keep the
-        same Idempotency-Key.'
+      description: 'Owner comes from the session. Same owner/key and normalized payload replay the stored
+        outcome, including a rejection. Changed payload with the same key returns 409. First confirmed place
+        gives 100 XP; later visits give 0. Visit, XP award and optional walk-stop completion commit atomically.
+        GPS defaults are distance <= 70 m, accuracy <= 30 m, observed_at in [received_at - 120 s, received_at
+        + 30 s], inclusive and without rounding. Failure precedence is inactive_place, photo_not_ready,
+        poor_accuracy, stale_location, future_location, too_far. Missing/foreign/deleted photo is 404; a
+        photo already used for confirmation is 409 photo_already_used. Resource checks precede business
+        validation. Replay precedes resource checks and never reevaluates GPS. Canonical UUID case, UTC
+        timestamps and parsed numbers form the request hash. Cache-Control is no-store; raw GPS and storage
+        keys are never returned. Per-process limits: 30 authenticated attempts/minute/owner; 4 concurrent
+        confirmations globally; 429 with Retry-After. Retries keep the same Idempotency-Key. Optional walk_id
+        must refer to the authenticated owner''s active walk containing this place. Invalid, paused or finished
+        walk context returns 409 walk_conflict before a new outcome is stored. Replay lookup precedes walk
+        checks, so a committed outcome can be recovered after pausing or finishing. Rejected visits leave
+        walk progress unchanged. A confirmed repeat visit completes the stop with 0 XP. The first linked
+        confirmation is retained for a stop. Retry retains the original walk_id, GPS payload and key. Omitting
+        walk_id keeps the pre-diary request hash.'
       security:
       - BearerAuth: []
       parameters:
@@ -1413,6 +1416,8 @@ paths:
                 lon: 27.5561469
                 accuracy_m: 10
                 observed_at: '2026-10-25T09:00:55Z'
+        description: Один JSON-объект в UTF-8, не более 4 КиБ. Повторные и неизвестные поля отклоняются.
+          При наличии walk_id требуется UUID; null и пустая строка отклоняются.
       responses:
         '201':
           description: New confirmed visit
@@ -1445,8 +1450,8 @@ paths:
                   confirmed_at: '2026-10-25T09:01:00Z'
                 xp_awarded: 100
         '422':
-          description: Stored rejection; no XP. Retry with a new key and a fresh fix
-            after correcting the issue.
+          description: Stored rejection; no XP. Retry with a new key and a fresh fix after correcting the
+            issue.
           content:
             application/json:
               schema:
@@ -2290,6 +2295,230 @@ paths:
           $ref: '#/components/responses/Error'
         '500':
           $ref: '#/components/responses/Error'
+  /v1/me/walks:
+    post:
+      summary: Начать прогулку или перенести локальную запись
+      security:
+      - BearerAuth: []
+      responses:
+        '200':
+          description: Операция выполнена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WalkDiary'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateWalk'
+        description: Один JSON-объект в UTF-8, не более 2 МиБ. Неизвестные и повторные поля отклоняются.
+      description: Повтор того же UUID с тем же содержимым возвращает сохранённую прогулку. Часовые смещения,
+        числовая запись и значения по умолчанию нормализуются. Другое содержимое, занятый UUID или вторая
+        текущая прогулка дают 409 walk_conflict. Сохраняется выбранный вариант с проверкой остановок, расписания
+        и итогов. XP определяется подтверждёнными посещениями. import переносит прежнюю локальную запись
+        с проверкой посещений владельца.
+    get:
+      summary: Завершённые прогулки владельца
+      security:
+      - BearerAuth: []
+      responses:
+        '200':
+          description: Операция выполнена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WalkDiaryPage'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+      parameters:
+      - name: cursor
+        in: query
+        schema:
+          type: string
+          maxLength: 256
+      description: Завершённые прогулки владельца, по 20 записей. Порядок started_at DESC, id DESC. Курсор
+        относится к позиции в архиве. Владелец определяется сессией. Неизвестные и повторные параметры запроса
+        отклоняются.
+  /v1/me/walks/current:
+    get:
+      summary: Текущая прогулка владельца
+      security:
+      - BearerAuth: []
+      responses:
+        '200':
+          description: Операция выполнена
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                - walk
+                properties:
+                  walk:
+                    type: object
+                    nullable: true
+                    allOf:
+                    - $ref: '#/components/schemas/WalkDiary'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+      description: Текущая прогулка и её остановки читаются в одном снимке базы. Если текущей прогулки нет,
+        walk равен null.
+  /v1/me/walks/{walk_id}:
+    get:
+      summary: Прогулка и доступные подтверждения остановок
+      security:
+      - BearerAuth: []
+      responses:
+        '200':
+          description: Операция выполнена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WalkDiary'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+      parameters:
+      - name: walk_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /v1/me/walks/{walk_id}/actions:
+    post:
+      summary: Пауза, продолжение или завершение прогулки
+      security:
+      - BearerAuth: []
+      responses:
+        '200':
+          description: Операция выполнена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WalkDiary'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+      parameters:
+      - name: walk_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WalkAction'
+        description: Один JSON-объект в UTF-8, не более 2 МиБ. Неизвестные и повторные поля отклоняются.
+      description: Идентификатор операции и observed_at сохраняются при повторе. Повтор применённой операции
+        возвращает актуальную прогулку. Новая операция требует ожидаемую revision. Время действий должно
+        идти по порядку и не опережать сервер больше чем на 30 секунд.
+  /v1/me/walks/{walk_id}/visits:
+    post:
+      summary: Связать существующее подтверждённое посещение с остановкой
+      security:
+      - BearerAuth: []
+      responses:
+        '200':
+          description: Операция выполнена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WalkDiary'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+      parameters:
+      - name: walk_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - visit_id
+              properties:
+                visit_id:
+                  type: integer
+                  minimum: 1
+        description: Один JSON-объект в UTF-8, не более 2 МиБ. Неизвестные и повторные поля отклоняются.
+      description: Восстановление связи для прежних локальных попыток без walk_id в исходном запросе посещения.
+        Подтверждение должно принадлежать владельцу и соответствовать остановке и времени прогулки. XP сохраняется
+        из первоначального результата. Повтор не заменяет первое связанное посещение. Скрытое посещение
+        сохраняет отметку прогресса, его фото и время исключаются из дневника.
 components:
   securitySchemes:
     BearerAuth:
@@ -2935,6 +3164,13 @@ components:
         photo_id:
           type: string
           format: uuid
+        walk_id:
+          type: string
+          format: uuid
+          description: Необязательная активная прогулка владельца с этой остановкой. При повторе сохраняется
+            исходный UUID. Отсутствие поля сохраняет прежний хеш идемпотентности; null и пустая строка отклоняются.
+          minLength: 36
+          maxLength: 36
         location:
           $ref: '#/components/schemas/VisitLocation'
     VisitResult:
@@ -3591,8 +3827,7 @@ components:
         variant_id:
           type: string
           minLength: 1
-          description: Идентификатор только в рамках данного ответа; маршрут не сохраняется
-            сервером.
+          description: Идентификатор варианта в ответе планировщика. Сохранённая прогулка получает отдельный UUID.
         profile:
           type: string
           enum:
@@ -3965,6 +4200,242 @@ components:
           maxItems: 10
           items:
             $ref: '#/components/schemas/DiscoveryCollection'
+    WalkSnapshot:
+      allOf:
+      - $ref: '#/components/schemas/GeneratedRouteVariant'
+      - type: object
+        properties:
+          variant_id:
+            type: string
+            minLength: 1
+            maxLength: 200
+          stops:
+            type: array
+            minItems: 1
+            maxItems: 100
+            items:
+              $ref: '#/components/schemas/RouteStop'
+      description: Снимок выбранного варианта. Остановки уникальны и принадлежат городу. Итоги и расписание
+        согласованы с переходами, длительностью осмотра и ограничениями запроса.
+    WalkLegacyImport:
+      type: object
+      additionalProperties: false
+      required:
+      - status
+      - paused_at
+      - paused_ms
+      - finished_at
+      - visits
+      properties:
+        status:
+          type: string
+          enum:
+          - active
+          - paused
+          - finished
+        paused_at:
+          type: string
+          format: date-time
+          nullable: true
+        paused_ms:
+          type: integer
+          minimum: 0
+        finished_at:
+          type: string
+          format: date-time
+          nullable: true
+        visits:
+          type: object
+          additionalProperties:
+            type: integer
+            minimum: 1
+    CreateWalk:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - request
+      - variant
+      - started_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        request:
+          $ref: '#/components/schemas/GenerateRouteRequest'
+        variant:
+          $ref: '#/components/schemas/WalkSnapshot'
+        started_at:
+          type: string
+          format: date-time
+        import:
+          $ref: '#/components/schemas/WalkLegacyImport'
+    WalkDiaryStop:
+      type: object
+      additionalProperties: false
+      required:
+      - place_id
+      - completed
+      - visit_id
+      - confirmed_at
+      - photo_id
+      properties:
+        place_id:
+          $ref: '#/components/schemas/PlaceID'
+        completed:
+          type: boolean
+        visit_id:
+          type: integer
+          minimum: 1
+          nullable: true
+        confirmed_at:
+          type: string
+          format: date-time
+          nullable: true
+        photo_id:
+          type: string
+          format: uuid
+          nullable: true
+    WalkDiary:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - request
+      - variant
+      - timezone
+      - status
+      - started_at
+      - paused_at
+      - paused_ms
+      - finished_at
+      - revision
+      - stops
+      properties:
+        id:
+          type: string
+          format: uuid
+        request:
+          $ref: '#/components/schemas/GenerateRouteRequest'
+        variant:
+          $ref: '#/components/schemas/WalkSnapshot'
+        timezone:
+          type: string
+        status:
+          type: string
+          enum:
+          - active
+          - paused
+          - finished
+        started_at:
+          type: string
+          format: date-time
+        paused_at:
+          type: string
+          format: date-time
+          nullable: true
+        paused_ms:
+          type: integer
+          minimum: 0
+        finished_at:
+          type: string
+          format: date-time
+          nullable: true
+        revision:
+          type: integer
+          minimum: 1
+        stops:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/WalkDiaryStop'
+    WalkAction:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - kind
+      - observed_at
+      - revision
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum:
+          - pause
+          - resume
+          - finish
+        observed_at:
+          type: string
+          format: date-time
+        revision:
+          type: integer
+          minimum: 1
+    WalkSummary:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - city
+      - timezone
+      - travel_mode
+      - started_at
+      - finished_at
+      - elapsed_ms
+      - completed
+      - stops_count
+      - distance_m
+      properties:
+        id:
+          type: string
+          format: uuid
+        city:
+          type: string
+        timezone:
+          type: string
+        travel_mode:
+          type: string
+          enum:
+          - walking
+          - cycling
+        started_at:
+          type: string
+          format: date-time
+        finished_at:
+          type: string
+          format: date-time
+        elapsed_ms:
+          type: integer
+          minimum: 0
+        completed:
+          type: integer
+          minimum: 0
+        stops_count:
+          type: integer
+          minimum: 0
+        distance_m:
+          type: number
+          minimum: 0
+    WalkDiaryPage:
+      type: object
+      additionalProperties: false
+      required:
+      - walks
+      - next_cursor
+      properties:
+        walks:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/WalkSummary'
+        next_cursor:
+          type: string
+          maxLength: 256
+          nullable: true
+
 tags:
 - name: Catalog
   description: Реализованный каталог

@@ -5,8 +5,8 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { AppState, Image, Linking, Platform, StyleSheet, Text, View } from 'react-native';
-import { api } from '../../api/client';
-import { walkStorage } from '../../walks/storage';
+import { api, ApiError } from '../../api/client';
+import { syncWalk } from '../../walks/diary';
 import { useSession } from '../../auth/SessionProvider';
 import type { SessionController } from '../../auth/session';
 import { PrivatePhoto } from '../../components/PrivatePhoto';
@@ -27,13 +27,27 @@ function PhotoDraft({placeId,owner,session,walkId}:{placeId:number;owner:number;
   confirmation:{
    walkId,
    bindWalk:async()=>{
-    const walk=await walkStorage(owner).read();
+    const walk=await syncWalk(owner,session);
     if(walkId&&walk?.id!==walkId)throw Error('Эта прогулка больше не активна. Вернитесь к прогулке.');
     if(walk?.status==='active'&&walk.variant.stops.some(stop=>stop.place_id===placeId))return walk.id;
     if(walkId)throw Error('Продолжите прогулку перед подтверждением остановки.');
     return undefined;
    },
-   settle:async(attempt,result)=>{if(attempt.walkId)await walkStorage(owner).confirm(attempt.walkId,result);},
+   settle:async(attempt,result)=>{
+    if(attempt.walkId&&result.visit.status==='confirmed'){
+     if(!attempt.input.walk_id){
+      try{
+       await session.withAccess(token=>api.walks.attachVisit(attempt.walkId!,result.visit.id,token),owner);
+      }catch(error){
+       if(error instanceof ApiError&&((error.status===400&&error.code==='invalid_request')||(error.status===404&&error.code==='not_found'))){
+        return 'Посещение сохранено в истории. Связать его с прежней прогулкой не удалось.';
+       }
+       throw error;
+      }
+     }
+     await syncWalk(owner,session).catch(()=>{});
+    }
+   },
    key:Crypto.randomUUID,
    storage:secureAttemptStorage(getApiBaseUrl(),owner,placeId),
    send:(key,input,signal)=>session.withAccess(token=>api.confirmVisit(placeId,key,input,token,{signal}),owner),
@@ -78,7 +92,7 @@ function PhotoDraft({placeId,owner,session,walkId}:{placeId:number;owner:number;
   if(asking)return;setAsking(true);setCameraError(undefined);
   try{await requestPermission();}catch{setCameraError('Не удалось запросить доступ к камере. Попробуйте ещё раз.');}finally{setAsking(false);}
  };
- const busy=['capturing','locating','uploading','confirmLocating','confirming'].includes(state.status);
+ const busy=['capturing','locating','uploading','confirmPreparing','confirmLocating','confirming'].includes(state.status);
  const unresolved=state.status==='uncertain'||state.status==='confirming';
  return <View style={styles.content}>
   {state.status==='restoring'&&<LoadingState message="Проверяем незавершённые посещения…" />}
@@ -93,7 +107,7 @@ function PhotoDraft({placeId,owner,session,walkId}:{placeId:number;owner:number;
   {state.uploaded&&state.status!=='photoExpired'&&<PrivatePhoto key={state.uploaded.id} id={state.uploaded.id} owner={owner} session={session} style={styles.image} onLoad={()=>setReviewedPhoto(state.uploaded?.id)} onError={()=>setReviewedPhoto(undefined)} />}
   {!active&&<Text style={sectionStyles.note}>Вернитесь в приложение, чтобы продолжить.</Text>}
   {cameraError&&<ErrorState message={cameraError} onRetry={()=>{setCameraError(undefined);flow.retake();setReady(false);setCameraKey(v=>v+1);}} />}
-  {state.message&&state.status!=='storage_error'&&<View accessibilityLiveRegion="polite"><Text style={styles.error}>{state.message}</Text>{state.requestId&&<Text style={sectionStyles.note}>Код обращения: {state.requestId}</Text>}</View>}
+  {state.message&&state.status!=='storage_error'&&<View accessibilityLiveRegion="polite"><Text style={state.status==='confirmed'?sectionStyles.note:styles.error}>{state.message}</Text>{state.requestId&&<Text style={sectionStyles.note}>Код обращения: {state.requestId}</Text>}</View>}
   {permission?.granted&&state.status==='camera'&&<AppButton title="Сделать снимок" disabled={!ready||!active||!focused} onPress={()=>void flow.capture(async()=>{if(!camera.current)throw new Error('camera unavailable');return takeLocalPhoto(camera.current);})} />}
   {state.status==='capturing'&&<LoadingState message="Делаем снимок…" />}
   {state.status==='preview'&&<AppButton title="Загрузить фото" disabled={!active||!focused} onPress={()=>void flow.upload()} />}
@@ -101,6 +115,7 @@ function PhotoDraft({placeId,owner,session,walkId}:{placeId:number;owner:number;
   {state.status==='uploading'&&<LoadingState message="Загружаем и обрабатываем фото…" />}
   {state.status==='uploaded'&&<View accessibilityLiveRegion="polite"><Text style={styles.success}>Фото загружено</Text><Text style={sectionStyles.note}>Проверьте сохранённый снимок. Если нужно, переснимите его.</Text></View>}
   {(state.status==='uploaded'||state.status==='rejected')&&<AppButton title={state.status==='rejected'?'Повторить со свежим GPS':'Подтвердить посещение'} disabled={!active||!focused||reviewedPhoto!==state.uploaded?.id} onPress={()=>void flow.confirm()} />}
+  {state.status==='confirmPreparing'&&<LoadingState message="Проверяем текущую прогулку…" />}
   {state.status==='confirmLocating'&&<LoadingState message="Обновляем геопозицию перед подтверждением…" />}
   {state.status==='confirming'&&<LoadingState message="Подтверждаем посещение…" />}
   {state.status==='uncertain'&&<><Text style={sectionStyles.note}>Результат пока неизвестен. Проверка повторит тот же запрос без повторного начисления XP.</Text><AppButton title="Проверить результат" disabled={!active||!focused} onPress={()=>void flow.confirm()} /></>}

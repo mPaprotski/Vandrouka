@@ -1,16 +1,18 @@
 import {useEffect,useRef,useState} from 'react';
-import {Text,TextInput} from 'react-native';
+import {StyleSheet,Text,TextInput} from 'react-native';
 import {api} from '../../api/client';
 import {SectionScreen} from '../../components/SectionScreen';
 import {AppButton} from '../../components/ui/AppButton';
 import {useForegroundLocation} from '../../hooks/useForegroundLocation';
 import {router} from 'expo-router';
 import {useWalkPlanner} from '../../walks/WalkProvider';
+import {resolveWalkStart} from '../../walks/schedule';
+import {colors} from '../../components/ui/theme';
 import type {WalkInput} from '../../walks/api';
 
 export default function WalkPlanner(){
  const {draft,setDraft,calculation,setCalculation}=useWalkPlanner();
- const {minutes,budget,pace,categories,useGPS,distance,stops,mode}=draft;
+ const {minutes,budget,pace,categories,useGPS,distance,stops,mode,startMode,date,time}=draft;
  const setMinutes=(minutes:string)=>setDraft({...draft,minutes});
  const setBudget=(budget:string)=>setDraft({...draft,budget});
  const setPace=(pace:WalkInput['pace'])=>setDraft({...draft,pace});
@@ -32,8 +34,9 @@ export default function WalkPlanner(){
   try{
    const cities=await api.listCities({signal:abort.signal});
    const city=cities.find(c=>c.slug==='minsk');if(!city)throw Error('Минск отсутствует в каталоге.');
+   const startAt=resolveWalkStart(draft,city.timezone);
    const start=useGPS&&location.state.status==='success'?{lat:location.state.fix.latitude,lon:location.state.fix.longitude}:{lat:city.center_lat,lon:city.center_lon};
-   const request:WalkInput={city:'minsk',start,start_at:new Date().toISOString(),budget_minutes:duration,pace,categories,include_geometry:true,travel_mode:mode,...(distance===''?{}:{max_distance_m:meters}),...(stops===''?{}:{max_stops:stopCount}),...(budget===''?{}:{ticket_budget_minor:Math.round(cost*100)})};
+   const request:WalkInput={city:'minsk',start,start_at:startAt,budget_minutes:duration,pace,categories,include_geometry:true,travel_mode:mode,...(distance===''?{}:{max_distance_m:meters}),...(stops===''?{}:{max_stops:stopCount}),...(budget===''?{}:{ticket_budget_minor:Math.round(cost*100)})};
    const data=await api.walks.generate(request,{signal:abort.signal});
    if(!abort.signal.aborted){
     setCalculation({request:{...request,seed:data.seed},result:data});setMessage('');
@@ -43,7 +46,45 @@ export default function WalkPlanner(){
   }catch(error){if(!abort.signal.aborted)setMessage(error instanceof Error?error.message:'Не удалось построить маршрут.');}
   finally{if(pending.current===abort){pending.current=null;setBusy(false);}}
  }
- return <SectionScreen title="Спланировать прогулку" description="Прогулка по Минску. Начало — сейчас.">
+ return <SectionScreen title="Спланировать прогулку" description="Прогулка по Минску.">
+  <Text style={styles.label}>Когда начнём?</Text>
+  <AppButton
+   title={startMode === 'now' ? 'Сейчас ✓' : 'Сейчас'}
+   variant={startMode === 'now' ? 'primary' : 'secondary'}
+   disabled={busy}
+   onPress={() => setDraft({ ...draft, startMode: 'now' })}
+  />
+  <AppButton
+   title={startMode === 'scheduled' ? 'Выбрать дату и время ✓' : 'Выбрать дату и время'}
+   variant={startMode === 'scheduled' ? 'primary' : 'secondary'}
+   disabled={busy}
+   onPress={() => setDraft({ ...draft, startMode: 'scheduled' })}
+  />
+  {startMode === 'scheduled' && <>
+   <Text style={styles.label}>Дата (ДД.ММ.ГГГГ)</Text>
+   <TextInput
+    style={styles.input}
+    accessibilityLabel="Дата начала прогулки"
+    placeholder="05.12.2026"
+    value={date}
+    onChangeText={date => setDraft({ ...draft, date })}
+    maxLength={10}
+    autoCorrect={false}
+    editable={!busy}
+   />
+   <Text style={styles.label}>Время (ЧЧ:ММ)</Text>
+   <TextInput
+    style={styles.input}
+    accessibilityLabel="Время начала прогулки"
+    placeholder="14:30"
+    value={time}
+    onChangeText={time => setDraft({ ...draft, time })}
+    maxLength={5}
+    autoCorrect={false}
+    editable={!busy}
+   />
+   <Text>По времени Минска</Text>
+  </>}
   <AppButton title="Продолжить сохранённую прогулку" variant="secondary" onPress={()=>router.push('/walks/active')}/>
   <AppButton title={mode==='walking'?'Пешком ✓':'Пешком'} disabled={busy} onPress={()=>setDraft({...draft,mode:'walking'})}/>
   <AppButton title={mode==='cycling'?'На велосипеде ✓':'На велосипеде'} disabled={busy} onPress={()=>setDraft({...draft,mode:'cycling'})}/>
@@ -62,3 +103,17 @@ export default function WalkPlanner(){
   {calculation&&<AppButton title="Вернуться к последнему расчёту" variant="secondary" disabled={busy} onPress={()=>router.push('/walks/variants')}/>}
  </SectionScreen>;
 }
+
+const styles = StyleSheet.create({
+ label: { fontSize: 16, fontWeight: '600', color: colors.primary },
+ input: {
+  minHeight: 56,
+  padding: 16,
+  borderRadius: 16,
+  borderWidth: 1,
+  borderColor: colors.border,
+  backgroundColor: colors.surface,
+  color: colors.primary,
+  fontSize: 18,
+ },
+});

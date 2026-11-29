@@ -59,7 +59,7 @@ func TestConfirmationPostgresIntegration(t *testing.T) {
 	}
 	s, _ := New(Postgres{pool}, DefaultPolicy())
 	now := time.Now().UTC()
-	input := func(id string) Input { return Input{id, Location{0, 0, 5, now}} }
+	input := func(id string) Input { return Input{PhotoID: id, Location: Location{0, 0, 5, now}} }
 	confirm := func(key string, in Input) (Result, error) { return s.Confirm(ctx, owner, place, key, in, now) }
 	count := func(table string) int {
 		t.Helper()

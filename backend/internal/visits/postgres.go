@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/yourname/vandrouka/backend/internal/walks"
 )
 
 type Postgres struct{ Pool *pgxpool.Pool }
@@ -49,6 +50,11 @@ func (p Postgres) Confirm(ctx context.Context, c Command) (Result, error) {
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return Result{}, err
 	}
+	if c.Input.WalkID != "" {
+		if err = walks.ValidateActive(ctx, tx, c.Owner, c.Input.WalkID, c.Place); err != nil {
+			return Result{}, err
+		}
+	}
 	var lat, lon float64
 	var active bool
 	err = tx.QueryRow(ctx, "SELECT lat,lon,is_active FROM places WHERE id=$1 FOR SHARE", c.Place).Scan(&lat, &lon, &active)
@@ -88,6 +94,11 @@ func (p Postgres) Confirm(ctx context.Context, c Command) (Result, error) {
 	result, err := recordVisit(ctx, tx, v, c.ReceivedAt)
 	if err != nil {
 		return Result{}, err
+	}
+	if c.Input.WalkID != "" && result.Visit.Status == Confirmed {
+		if err = walks.Attach(ctx, tx, c.Owner, c.Input.WalkID, c.Place, result.Visit.ID); err != nil {
+			return Result{}, err
+		}
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return Result{}, err

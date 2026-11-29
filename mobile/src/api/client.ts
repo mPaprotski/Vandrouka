@@ -26,7 +26,7 @@ export type Credentials = {email: string; password: string};
 export type UploadedPhoto = {id:string; place_id:number; status:'ready'; mime_type:'image/jpeg'|'image/png'; size_bytes:number; width:number; height:number; created_at:string; ready_at:string};
 export type LocalPhoto = {uri:string; width:number; height:number; size:number;file?:Blob};
 export type VisitRejection='too_far'|'poor_accuracy'|'stale_location'|'future_location'|'inactive_place'|'photo_not_ready';
-export type VisitInput={photo_id:string;location:{lat:number;lon:number;accuracy_m:number;observed_at:string}};
+export type VisitInput={photo_id:string;walk_id?:string;location:{lat:number;lon:number;accuracy_m:number;observed_at:string}};
 export type VisitOutcome={visit:{id:number;place_id:number;photo_id:string;status:'confirmed'|'rejected';created_at:string;confirmed_at?:string;rejection_code?:VisitRejection};xp_awarded:0|100;error?:{code:VisitRejection;message:string}};
 const visitReasons:VisitRejection[]=['too_far','poor_accuracy','stale_location','future_location','inactive_place','photo_not_ready'];
 export function decodeVisitOutcome(value:unknown):VisitOutcome{
@@ -273,8 +273,8 @@ export function createApiClient(options: { baseUrl?: string; fetcher?: typeof fe
     confirmVisit:(placeId:number,key:string,input:VisitInput,accessToken:string,o?:RequestOptions)=>{
       const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
       const l=input.location;
-      if(!Number.isSafeInteger(placeId)||placeId<1||!uuid.test(key)||!uuid.test(input.photo_id)||!Number.isFinite(l.lat)||Math.abs(l.lat)>90||!Number.isFinite(l.lon)||Math.abs(l.lon)>180||!Number.isFinite(l.accuracy_m)||l.accuracy_m<0||!Number.isFinite(Date.parse(l.observed_at)))throw new ApiError('invalid_request','Некорректные параметры посещения.');
-      const body={photo_id:input.photo_id,location:{lat:l.lat,lon:l.lon,accuracy_m:l.accuracy_m,observed_at:l.observed_at}};
+      if(!Number.isSafeInteger(placeId)||placeId<1||!uuid.test(key)||!uuid.test(input.photo_id)||(input.walk_id!==undefined&&!uuid.test(input.walk_id))||!Number.isFinite(l.lat)||Math.abs(l.lat)>90||!Number.isFinite(l.lon)||Math.abs(l.lon)>180||!Number.isFinite(l.accuracy_m)||l.accuracy_m<0||!Number.isFinite(Date.parse(l.observed_at)))throw new ApiError('invalid_request','Некорректные параметры посещения.');
+      const body={photo_id:input.photo_id,...(input.walk_id?{walk_id:input.walk_id}:{}),location:{lat:l.lat,lon:l.lon,accuracy_m:l.accuracy_m,observed_at:l.observed_at}};
       return request(`/v1/places/${placeId}/visits`,(value,status)=>{const result=decodeVisitOutcome(value);if(![200,201,422].includes(status)||(status===422)!==(result.visit.status==='rejected'))return invalid();if(result.visit.place_id!==placeId||result.visit.photo_id.toLowerCase()!==input.photo_id.toLowerCase())return invalid();return result;},o,{method:'POST',body,accessToken,idempotencyKey:key,acceptStatus:422});
     },
     uploadPhoto:(placeId:number,photo:LocalPhoto,accessToken:string,o:RequestOptions={})=>{

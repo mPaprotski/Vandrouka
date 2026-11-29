@@ -1,34 +1,81 @@
-import { useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Text } from 'react-native';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import * as Crypto from 'expo-crypto';
 import { useSession } from '../../auth/SessionProvider';
+import { syncWalk } from '../../walks/diary';
+import { walkTime } from '../../walks/format';
 import { walkStorage } from '../../walks/storage';
 import type { WalkInput, WalkVariant } from '../../walks/types';
 import { AppButton } from '../ui/AppButton';
 
-export function StartWalkButton({ request, variant, timezone }: { request: WalkInput; variant: WalkVariant; timezone: string }) {
-  const { state } = useSession();
-  const [busy, setBusy] = useState(false), [message, setMessage] = useState('');
+type Props = {
+  request: WalkInput;
+  variant: WalkVariant;
+  timezone: string;
+  disabled: boolean;
+  onRebuild: () => void;
+  onStartingChange: (starting: boolean) => void;
+};
+
+export function StartWalkButton({ request, variant, timezone, disabled, onRebuild, onStartingChange }: Props) {
+  const { state, controller } = useSession();
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
   const [acceptSchedule, setAcceptSchedule] = useState(false);
-  async function start() {
-    if (busy || state.status !== 'authenticated') return;
-    if (!acceptSchedule && Math.abs(Date.now() - Date.parse(request.start_at)) > 15 * 60 * 1000) {
-      setAcceptSchedule(true); setMessage('Расписание рассчитано на другое время. Можно построить прогулку заново или начать с сохранённым расписанием.'); return;
-    }
-    setBusy(true); setMessage('');
-    try {
-      const store = walkStorage(state.user.id), old = await store.read();
-      if (old && old.status !== 'finished') { router.push('/walks/active'); return; }
-      await store.start(Crypto.randomUUID(), request, variant, timezone, Date.now());
-      router.push('/walks/active');
-    } catch (error) { setMessage(error instanceof Error ? error.message : 'Не удалось сохранить прогулку.'); }
-    finally { setBusy(false); }
+  const starting = useRef(false), focused = useRef(false), focusEpoch = useRef(0);
+  useFocusEffect(useCallback(() => {
+    focused.current = true;
+    focusEpoch.current++;
+    return () => { focused.current = false; focusEpoch.current++; };
+  }, []));
+
+  function needsConfirmation(confirmed: boolean) {
+    if (confirmed || Math.abs(Date.now() - Date.parse(request.start_at)) <= 15 * 60 * 1000) return false;
+    setAcceptSchedule(true);
+    setMessage(`Начало по плану — ${walkTime(request.start_at, timezone)}. Можно начать сейчас по этому расписанию или перестроить маршрут на текущее время.`);
+    return true;
   }
-  if (state.status !== 'authenticated') return <><Text>Войдите, чтобы начать прогулку и сохранять её прогресс.</Text><AppButton title="Войти" onPress={() => router.push('/auth')} /></>;
+
+  async function start(confirmed: boolean) {
+    if (starting.current || disabled || state.status !== 'authenticated' || !focused.current) return;
+    if (needsConfirmation(confirmed)) return;
+    const owner = state.user.id, epoch = focusEpoch.current;
+    const canContinue = () => {
+      const current = controller.getSnapshot();
+      return focused.current && epoch === focusEpoch.current && current.status === 'authenticated' && current.user.id === owner;
+    };
+    starting.current = true;
+    setBusy(true); setMessage(''); onStartingChange(true);
+    try {
+      const old = await syncWalk(owner, controller);
+      if (!canContinue()) return;
+      if (old && old.status !== 'finished') { router.push('/walks/active'); return; }
+      // Synchronization can take long enough to make a previously fresh plan stale.
+      if (needsConfirmation(confirmed)) return;
+      await walkStorage(owner).start(Crypto.randomUUID(), request, variant, timezone, Date.now());
+      if (canContinue()) router.push('/walks/active');
+    } catch (error) {
+      if (canContinue()) setMessage(error instanceof Error ? error.message : 'Не удалось сохранить прогулку.');
+    } finally {
+      starting.current = false;
+      setBusy(false);
+      onStartingChange(false);
+    }
+  }
+
+  if (state.status !== 'authenticated') return <>
+    <Text>Войдите, чтобы начать прогулку и сохранять её прогресс.</Text>
+    <AppButton title="Войти" disabled={disabled} onPress={() => router.push('/auth')} />
+  </>;
   return <>
     {message ? <Text accessibilityLiveRegion="polite">{message}</Text> : null}
-    {acceptSchedule && <AppButton title="Перестроить на текущее время" variant="secondary" onPress={() => router.navigate('/walks')} />}
-    <AppButton title={acceptSchedule ? 'Начать с сохранённым расписанием' : 'Начать прогулку'} disabled={variant.stops.length === 0} loading={busy} onPress={() => void start()} />
+    {acceptSchedule && <AppButton title="Перестроить на текущее время" variant="secondary" disabled={disabled || busy} onPress={onRebuild} />}
+    <AppButton
+      title={acceptSchedule ? 'Начать сейчас по этому плану' : 'Начать прогулку'}
+      disabled={disabled || variant.stops.length === 0}
+      loading={busy}
+      onPress={() => void start(acceptSchedule)}
+    />
   </>;
 }

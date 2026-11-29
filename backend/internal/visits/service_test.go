@@ -70,7 +70,7 @@ func TestNormalizeAndValidate(t *testing.T) {
 	repo := &captureRepo{}
 	s, _ := New(repo, DefaultPolicy())
 	now := time.Date(2026, 10, 25, 12, 0, 0, 123456789, time.UTC)
-	in := Input{"AAAAAAAA-0000-4000-8000-000000000001", Location{53, 27, 0, now}}
+	in := Input{PhotoID: "AAAAAAAA-0000-4000-8000-000000000001", Location: Location{53, 27, 0, now}}
 	key := "BBBBBBBB-0000-4000-8000-000000000001"
 	if _, err := s.Confirm(context.Background(), 1, 2, key, in, now); err != nil {
 		t.Fatal(err)

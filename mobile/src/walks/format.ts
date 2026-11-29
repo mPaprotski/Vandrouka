@@ -12,5 +12,5 @@ export function ticketCost(totals: WalkTotals): string {
   return totals.cost_complete ? `Билеты — ${amount}` : `Известная стоимость билетов — ${amount}. Стоимость известна не для всех мест.`;
 }
 export function walkTime(iso: string, timezone: string): string {
-  return new Intl.DateTimeFormat('ru-RU', { timeZone: timezone, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso));
+  return new Intl.DateTimeFormat('ru-RU', { timeZone: timezone, day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso));
 }

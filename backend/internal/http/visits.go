@@ -2,10 +2,7 @@ package apihttp
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"io"
-	"mime"
 	"net/http"
 	"strconv"
 	"time"
@@ -13,6 +10,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/yourname/vandrouka/backend/internal/requestlog"
 	"github.com/yourname/vandrouka/backend/internal/visits"
+	"github.com/yourname/vandrouka/backend/internal/walks"
 )
 
 type VisitService interface {
@@ -42,51 +40,15 @@ func RegisterVisits(r chi.Router, authentication AuthService, service VisitServi
 			Error(w, 400, "invalid_request", "Требуется один Idempotency-Key UUID")
 			return
 		}
-		content, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-		if err != nil || content != "application/json" {
-			Error(w, 415, "unsupported_media_type", "Требуется application/json")
+		input, ok := readVisitInput(w, r)
+		if !ok {
 			return
 		}
-		r.Body = http.MaxBytesReader(w, r.Body, 4096)
-		decoder := json.NewDecoder(r.Body)
-		decoder.DisallowUnknownFields()
-		// Pointer fields distinguish absent/null coordinates and accuracy from valid zero.
-		var body struct {
-			PhotoID  string `json:"photo_id"`
-			Location *struct {
-				Lat        *float64  `json:"lat"`
-				Lon        *float64  `json:"lon"`
-				Accuracy   *float64  `json:"accuracy_m"`
-				ObservedAt time.Time `json:"observed_at"`
-			} `json:"location"`
-		}
-		err = decoder.Decode(&body)
-		if err == nil {
-			var extra any
-			err = decoder.Decode(&extra)
-			if err == io.EOF {
-				err = nil
-			} else if err == nil {
-				err = visits.ErrInvalid
-			}
-		}
-		if err != nil {
-			var tooLarge *http.MaxBytesError
-			if errors.As(err, &tooLarge) {
-				Error(w, 413, "request_too_large", "Слишком большой запрос")
-			} else {
-				Error(w, 400, "invalid_request", "Некорректные параметры посещения")
-			}
-			return
-		}
-		l := body.Location
-		if l == nil || l.Lat == nil || l.Lon == nil || l.Accuracy == nil {
-			Error(w, 400, "invalid_request", "Требуются координаты и точность GPS")
-			return
-		}
-		result, err := service.Confirm(r.Context(), user.ID, place, keys[0], visits.Input{PhotoID: body.PhotoID, Location: visits.Location{Lat: *l.Lat, Lon: *l.Lon, AccuracyM: *l.Accuracy, ObservedAt: l.ObservedAt}}, received)
+		result, err := service.Confirm(r.Context(), user.ID, place, keys[0], input, received)
 		if err != nil {
 			switch {
+			case errors.Is(err, walks.ErrConflict), errors.Is(err, walks.ErrInvalid):
+				Error(w, 409, "walk_conflict", "Прогулка завершена, на паузе или изменилась. Обновите её состояние.")
 			case errors.Is(err, visits.ErrInvalid):
 				Error(w, 400, "invalid_request", "Некорректные параметры посещения")
 			case errors.Is(err, visits.ErrNotFound):

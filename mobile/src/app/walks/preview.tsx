@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Text, TextInput, View } from 'react-native';
 import { api, type Place } from '../../api/client';
 import { ApiError } from '../../api/errors';
@@ -14,17 +14,22 @@ import { distance, duration, walkTime } from '../../walks/format';
 import { mapWalk } from '../../walks/geometry';
 import { getMapboxToken } from '../../map/document';
 import { useForegroundLocation } from '../../hooks/useForegroundLocation';
-import type { RecalculatedWalk, WalkInput, WalkVariant } from '../../walks/types';
+import type { RecalculatedWalk, WalkInput, WalkResult, WalkVariant } from '../../walks/types';
 
 export default function WalkPreview() {
   const { variantId } = useLocalSearchParams<{ variantId?: string }>();
-  const { calculation, setCalculation } = useWalkPlanner();
+  const { calculation, setCalculation, draft, setDraft } = useWalkPlanner();
   const variant = calculation?.result.variants.find(v => v.variant_id === variantId);
   if (!calculation || !variant) return <SectionScreen title="Маршрут недоступен">
     <Text>Постройте прогулку, чтобы посмотреть её остановки.</Text>
     <AppButton title="Параметры прогулки" onPress={() => router.replace('/walks')} />
   </SectionScreen>;
   return <Preview key={`${variantId}:${calculation.request.start_at}`} variant={variant} request={calculation.request} timezone={calculation.result.timezone}
+    onRebuild={(request, result) => {
+      setCalculation({ request: { ...request, seed: result.seed }, result });
+      setDraft({ ...draft, startMode: 'now' });
+      router.replace('/walks/variants');
+    }}
     onApply={proposal => setCalculation({
       request: { ...calculation.request, seed: proposal.seed },
       result: { ...calculation.result, seed: proposal.seed, timezone: proposal.timezone,
@@ -32,8 +37,9 @@ export default function WalkPreview() {
     })} />;
 }
 
-function Preview({ variant, request, timezone, onApply }: {
+function Preview({ variant, request, timezone, onApply, onRebuild }: {
   variant: WalkVariant; request: WalkInput; timezone: string; onApply: (proposal: RecalculatedWalk) => void;
+  onRebuild: (request: WalkInput, result: WalkResult) => void;
 }) {
   const [view, setView] = useState<'map' | 'list'>('list');
   const [selectedId, setSelectedId] = useState<number>();
@@ -42,6 +48,12 @@ function Preview({ variant, request, timezone, onApply }: {
   const [choosing, setChoosing] = useState(false);
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState(false);
+  const [starting, setStarting] = useState(false);
+  const startingRef = useRef(false);
+  const onStartingChange = useCallback((value: boolean) => {
+    startingRef.current = value;
+    setStarting(value);
+  }, []);
   const [message, setMessage] = useState('');
   const [requestId, setRequestId] = useState<string>();
   const [cooldown, setCooldown] = useState(0);
@@ -57,10 +69,10 @@ function Preview({ variant, request, timezone, onApply }: {
   const displayedTimezone = proposal?.timezone ?? timezone;
   const shape = useMemo(() => mapWalk(request, displayed, selectedId), [request, displayed, selectedId]);
   const places = useMemo(() => displayed.stops.map((s, i) => ({ id: s.place_id, name: s.name, lat: s.location.lat, lon: s.location.lon, order: i + 1, selected: s.place_id === selectedId })), [displayed, selectedId]);
-  const blocked = busy || cooldown !== 0;
+  const blocked = busy || starting || cooldown !== 0;
 
   async function perform(work: (signal: AbortSignal) => Promise<void>, loading: string) {
-    if (pending.current || blocked || proposal) return;
+    if (pending.current || startingRef.current || blocked || proposal) return;
     const abort = new AbortController(); pending.current = abort;
     setBusy(true); setMessage(loading); setRequestId(undefined);
     try { await work(abort.signal); }
@@ -91,6 +103,13 @@ function Preview({ variant, request, timezone, onApply }: {
       if (!signal.aborted) { setProposal(data); setSelectedId(undefined); setChoosing(false); setMessage(''); }
     }, 'Пересчитываем путь и расписание…');
   }
+  function rebuildNow() {
+    void perform(async signal => {
+      const updatedRequest = { ...request, start_at: new Date().toISOString() };
+      const result = await api.walks.generate(updatedRequest, { signal });
+      if (!signal.aborted) onRebuild(updatedRequest, result);
+    }, 'Подбираем маршрут на текущее время…');
+  }
   const candidates = catalog?.filter(p => !variant.stops.some(s => s.place_id === p.id) && p.name.toLocaleLowerCase('ru-RU').includes(query.trim().toLocaleLowerCase('ru-RU')));
   const selected = displayed.stops.find(s => s.place_id === selectedId);
   return <SectionScreen title={proposal ? 'Предлагаемое изменение' : 'Маршрут прогулки'}>
@@ -105,8 +124,9 @@ function Preview({ variant, request, timezone, onApply }: {
     </>}
     <WalkVariantCard variant={displayed} title="Ваша прогулка" />
     <Text>{request.travel_mode==='cycling'?'На велосипеде':'Пешком'}{request.max_distance_m!==undefined?` · До ${distance(request.max_distance_m)}`:''}{request.max_stops!==undefined?` · До ${request.max_stops} мест`:''}</Text>
-    {!proposal && !busy && <StartWalkButton request={request} variant={variant} timezone={timezone} />}
-    <Text>Старт — {walkTime(request.start_at, displayedTimezone)}. Время указано для города прогулки.</Text>
+    <Text>Начало по плану — {walkTime(request.start_at, displayedTimezone)}. Время указано для города прогулки.</Text>
+    {!proposal && <StartWalkButton request={request} variant={variant} timezone={timezone}
+      disabled={blocked} onRebuild={rebuildNow} onStartingChange={onStartingChange} />}
     <View style={{ flexDirection: 'row', gap: 12 }}>
       <AppButton title="Карта" variant={view === 'map' ? 'primary' : 'secondary'} onPress={() => setView('map')} />
       <AppButton title="Список" variant={view === 'list' ? 'primary' : 'secondary'} onPress={() => setView('list')} />
@@ -119,7 +139,7 @@ function Preview({ variant, request, timezone, onApply }: {
       {location.state.status === 'loading' && <Text>Определяем местоположение…</Text>}
       {location.state.status === 'error' && <Text>{location.state.message}</Text>}
       {selected && <><Text>Остановка {displayed.stops.indexOf(selected) + 1} — {selected.name}</Text>
-        <AppButton title="Открыть место" onPress={() => router.push({ pathname: '/places/[id]', params: { id: selected.place_id } })} />
+        <AppButton title="Открыть место" disabled={blocked} onPress={() => router.push({ pathname: '/places/[id]', params: { id: selected.place_id } })} />
       </>}
     </>}
     {view === 'list' && <WalkStopList stops={displayed.stops} timezone={displayedTimezone} selectedId={selectedId}
@@ -136,7 +156,7 @@ function Preview({ variant, request, timezone, onApply }: {
     {requestId && <Text>Код обращения — {requestId}</Text>}
     {cooldown !== 0 && <Text>Повтор будет доступен после {new Date(cooldown).toLocaleTimeString('ru-RU')}.</Text>}
     {busy && <AppButton title="Отменить запрос" variant="secondary" onPress={() => { pending.current?.abort(); pending.current = null; setBusy(false); setMessage('Запрос отменён.'); }} />}
-    <AppButton title="Другие варианты" variant="secondary" disabled={busy || !!proposal} onPress={() => router.replace('/walks/variants')} />
-    <AppButton title="Изменить параметры" variant="secondary" disabled={busy || !!proposal} onPress={() => router.replace('/walks')} />
+    <AppButton title="Другие варианты" variant="secondary" disabled={blocked || !!proposal} onPress={() => router.replace('/walks/variants')} />
+    <AppButton title="Изменить параметры" variant="secondary" disabled={blocked || !!proposal} onPress={() => router.replace('/walks')} />
   </SectionScreen>;
 }

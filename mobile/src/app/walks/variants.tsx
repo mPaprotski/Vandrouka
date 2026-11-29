@@ -3,12 +3,14 @@ import { Text } from 'react-native';
 import { SectionScreen } from '../../components/SectionScreen';
 import { AppButton } from '../../components/ui/AppButton';
 import { WalkVariantCard } from '../../components/walks/WalkVariantCard';
+import { walkTime } from '../../walks/format';
 import { useWalkPlanner } from '../../walks/WalkProvider';
 
 export default function WalkVariants() {
   const { calculation, draft, setDraft } = useWalkPlanner();
   const variants = calculation?.result.variants ?? [];
   return <SectionScreen title="Варианты прогулки">
+    {calculation && <Text>Начало по плану — {walkTime(calculation.request.start_at, calculation.result.timezone)}. По времени города прогулки.</Text>}
     {!calculation && <><Text>Откройте параметры и постройте прогулку.</Text><AppButton title="Параметры прогулки" onPress={() => router.replace('/walks')} /></>}
     {calculation && variants.length === 0 && <>
       <Text>На это время маршрут не подобрался.</Text>

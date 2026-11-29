@@ -22,6 +22,7 @@ export default function ProfileScreen(){
    <ProgressPanel key={state.user.id} owner={state.user.id} session={controller} />
    <AppButton title="Исследовать город" onPress={()=>router.navigate('/explore')}/>
    <ExplorationPanel key={`exploration-${state.user.id}`} owner={state.user.id} session={controller}/>
+   <AppButton title="Мои прогулки" variant="secondary" onPress={()=>router.push('/walks/history')}/>
    <LoginMethods key={`methods-${state.user.id}`}/>
    <AccountDeletion key={state.user.id} owner={state.user.id} session={controller}/>
    <AppButton title="Выйти из аккаунта" variant="secondary" loading={exiting} onPress={()=>{void logout();}}/>
