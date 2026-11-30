@@ -14,6 +14,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
   const { state, controller } = useSession();
   const { placeId, returnTo } = useLocalSearchParams<{ placeId?: string; returnTo?: string }>();
   const fromQuest = returnTo === 'quests';
+  const fromLink = returnTo === 'login-methods';
   const captureId = typeof placeId === 'string' && /^[1-9]\d*$/.test(placeId) && Number.isSafeInteger(Number(placeId)) ? placeId : undefined;
   const registering = mode === 'register';
   const [email, setEmail] = useState('');
@@ -28,9 +29,9 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
   useFocusEffect(useCallback(() => {
     if (state.status === 'authenticated') {
       if (captureId) router.replace({ pathname: '/capture/[id]', params: { id: captureId } });
-      else router.replace(fromQuest ? '/quests' : '/profile');
+      else router.replace(fromLink ? '/account-methods' : fromQuest ? '/quests' : '/profile');
     }
-  }, [state.status, captureId, fromQuest]));
+  }, [state.status, captureId, fromQuest, fromLink]));
 
   async function submit() {
     if (submitting.current || unavailable) return;
@@ -62,7 +63,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
   function switchScreen() {
     setPassword('');
     setConfirmation('');
-    router.replace({ pathname: registering ? '/auth' : '/register', params: captureId ? { placeId: captureId } : fromQuest ? { returnTo: 'quests' } : {} });
+    router.replace({ pathname: registering ? '/auth' : '/register', params: captureId ? { placeId: captureId } : fromLink ? { returnTo: 'login-methods' } : fromQuest ? { returnTo: 'quests' } : {} });
   }
 
   function continueAsGuest() {
@@ -78,6 +79,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
       >
         {state.status === 'loading' || state.status === 'authenticated' ? <LoadingState message="Проверяем вход…" /> : (
           <View style={styles.form}>
+            {fromLink&&<Text style={styles.note}>Подтвердите существующий профиль. После входа откроется подключение Google и Яндекса.</Text>}
             <Text style={styles.label}>Электронная почта</Text>
             <TextInput
               accessibilityLabel="Электронная почта" value={email} onChangeText={setEmail}

@@ -37,6 +37,8 @@ export default function RootLayout() {
         <Stack.Screen name="places/[id]" options={{ title: 'Место', headerLeft: () => <BackButton /> }} />
         <Stack.Screen name="capture/[id]" options={{title:"Фото места",headerLeft:()=> <BackButton />}} />
         <Stack.Screen name="auth-check" options={{ title: 'Проверка OAuth', headerLeft: () => <BackButton /> }} />
+        <Stack.Screen name="auth-return" options={{ title: 'Завершение входа' }} />
+        <Stack.Screen name="account-methods" options={{ title: 'Способы входа' }} />
         <Stack.Screen name="register" options={{ title: 'Регистрация', headerLeft: () => <BackButton /> }} />
         <Stack.Screen name="auth" options={{title:'Вход в Вандроўку',headerLeft:()=> <BackButton />}} />
       </Stack>

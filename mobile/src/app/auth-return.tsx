@@ -2,7 +2,8 @@ import {router,useLocalSearchParams} from 'expo-router';
 import {useEffect,useRef,useState} from 'react';
 import {Text} from 'react-native';
 import {useSession} from '../auth/SessionProvider';
-import {finishOAuth,readOAuthAttempt} from '../auth/oauth-flow';
+import {ApiError} from '../api/errors';
+import {cancelOAuth,finishOAuth,readOAuthAttempt} from '../auth/oauth-flow';
 import {SectionScreen} from '../components/SectionScreen';
 import {AppButton} from '../components/ui/AppButton';
 import {cleanupDeletedAccount} from '../components/AccountDeletion';
@@ -11,6 +12,7 @@ export default function AuthReturn(){
  const {attempt,code}=useLocalSearchParams<{attempt?:string;code?:string}>();
  const {controller}=useSession();
  const [purpose,setPurpose]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+ const [linkRequired,setLinkRequired]=useState(false);
  const started=useRef(false);
  async function finish(){
   if(typeof attempt!=='string'||typeof code!=='string'){setError('Некорректная ссылка возврата');return;}
@@ -21,7 +23,13 @@ export default function AuthReturn(){
    if(a.purpose==='delete'&&a.owner){await cleanupDeletedAccount(a.owner,controller);router.replace('/profile');}
    else if(a.purpose==='login'&&a.target.startsWith('/capture/'))router.replace({pathname:'/capture/[id]',params:{id:a.target.split('/').pop()!}});
    else router.replace(a.purpose==='login'&&a.target==='/quests'?'/quests':'/profile');
-  }catch(e){setError(e instanceof Error?e.message:'Не удалось завершить вход');}
+  }catch(e){
+   if(e instanceof ApiError&&e.code==='account_link_required'){
+    setLinkRequired(true);
+    setError('Для этой почты уже есть профиль. Войдите с почтой и паролем, затем подключите Google или Яндекс в способах входа.');
+    await cancelOAuth().catch(()=>{});
+   }else setError(e instanceof Error?e.message:'Не удалось завершить вход');
+  }
   finally{setBusy(false);}
  }
  useEffect(()=>{
@@ -39,6 +47,8 @@ export default function AuthReturn(){
    <AppButton title="Удалить аккаунт навсегда" disabled={busy} onPress={()=>void finish()}/></>}
   {busy&&<Text>Завершаем действие…</Text>}
   {!!error&&<Text accessibilityRole="alert">{error}</Text>}
+  {linkRequired&&<AppButton title="Войти с почтой и паролем" disabled={busy} onPress={()=>router.replace({pathname:'/auth',params:{returnTo:'login-methods'}})}/>}
+  {!!error&&!linkRequired&&<AppButton title="Начать вход заново" disabled={busy} onPress={()=>router.replace('/auth')}/>}
   <AppButton title="Вернуться в профиль" variant="secondary" disabled={busy} onPress={()=>router.replace('/profile')}/>
  </SectionScreen>;
 }
