@@ -107,3 +107,34 @@ func TestSanitizeRejectsUnsafeInput(t *testing.T) {
 		}
 	}
 }
+
+func TestSanitizeOwnedBufferMatchesReader(t *testing.T) {
+	for _, format := range []string{"jpeg", "png"} {
+		raw := fixtureImage(t, format)
+		want, err := Sanitize(bytes.NewReader(raw), "image/"+format)
+		if err != nil {
+			t.Fatal(err)
+		}
+		buffer := bytes.NewBuffer(raw)
+		got, err := Sanitize(buffer, "image/"+format)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(got.Body, want.Body) || !bytes.Equal(got.SHA256, want.SHA256) || got.Width != want.Width || got.Height != want.Height || buffer.Len() != 0 {
+			t.Fatal("buffer path changed image")
+		}
+		for i := range raw {
+			raw[i] = 0
+		}
+		if !bytes.Equal(got.Body, want.Body) {
+			t.Fatal("output aliases input")
+		}
+	}
+	for _, raw := range [][]byte{[]byte("invalid"), make([]byte, MaxFileBytes+1)} {
+		_, want := Sanitize(bytes.NewReader(raw), "image/jpeg")
+		_, got := Sanitize(bytes.NewBuffer(raw), "image/jpeg")
+		if !errors.Is(got, want) {
+			t.Fatalf("error mismatch: %v / %v", got, want)
+		}
+	}
+}

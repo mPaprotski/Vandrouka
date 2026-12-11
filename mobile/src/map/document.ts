@@ -61,6 +61,7 @@ export function mapDocument(token: string): string {
 (function(){
   var userMarker=null, lastLocationTimestamp=null;
   var rendered=false, sourceRequested=false, sourceLoaded=false;
+  var markerByID=Object.create(null);
   var map, markers=[], ready=false, lastMessage={type:'progress',stage:'document'};
   var startMarker=null, walk=null, walkKey=null;
   window.fitWalk=function(){
@@ -93,18 +94,26 @@ export function mapDocument(token: string): string {
   window.mapFailed=function(){send({type:'error',code:'load'});};
   window.setPlaces=function(places){
     if(!ready || !Array.isArray(places)) return;
-    markers.forEach(function(marker){marker.remove();}); markers=[];
+    var next=Object.create(null), ordered=[];
     places.forEach(function(place){
-      var button=document.createElement('button'); button.className='pin'; button.type='button';
+      var item=markerByID[place.id];
+      if(!item){
+        var element=document.createElement('button');element.className='pin';element.type='button';
+        element.addEventListener('click',function(event){event.stopPropagation();send({type:'select',id:place.id});});
+        item={button:element,marker:new mapboxgl.Marker({element:element}).setLngLat([place.lon,place.lat]).addTo(map),lon:place.lon,lat:place.lat};
+      }else if(item.lon!==place.lon || item.lat!==place.lat){
+        item.marker.setLngLat([place.lon,place.lat]);item.lon=place.lon;item.lat=place.lat;
+      }
+      var button=item.button;
       var label=place.name+(place.visited===true?' — посещено':place.visited===false?' — ещё не посещено':'');
-      button.textContent=place.visited===true?'✓':place.visited===false?'○':'●';
-      if(place.order!==undefined)button.textContent=String(place.order);
-      if(place.selected)button.style.outline='4px solid #3778A7';
-      if(place.visited===false)button.style.background='#8A633F';
-      button.setAttribute('aria-label',label); button.title=label;
-      button.addEventListener('click',function(event){event.stopPropagation();send({type:'select',id:place.id});});
-      markers.push(new mapboxgl.Marker({element:button}).setLngLat([place.lon,place.lat]).addTo(map));
+      button.textContent=place.order!==undefined?String(place.order):place.visited===true?'✓':place.visited===false?'○':'●';
+      button.style.outline=place.selected?'4px solid #3778A7':'';
+      button.style.background=place.visited===false?'#8A633F':'';
+      button.setAttribute('aria-label',label);button.title=label;
+      next[place.id]=item;ordered.push(item.marker);
     });
+    Object.keys(markerByID).forEach(function(id){if(!next[id])markerByID[id].marker.remove();});
+    markerByID=next;markers=ordered;
   };
   window.setUserLocation=function(position,follow,force){
     if(userMarker){userMarker.remove();userMarker=null;}

@@ -25,36 +25,46 @@ var (
 // access tokens in errors. Requests are paced below Matrix's 60/minute limit.
 // No automatic retries are made: each retry can incur additional billing.
 type MapboxClient struct {
-	baseURL  string
-	token    string
-	http     *http.Client
-	mu       sync.Mutex
-	next     time.Time
-	interval time.Duration
+	baseURL     string
+	token       string
+	http        *http.Client
+	mu          sync.Mutex
+	next        time.Time
+	interval    time.Duration
+	matrixCache *legCache
 }
 
 func NewMapboxClient(baseURL, token string, timeout time.Duration) *MapboxClient {
 	if baseURL == "" {
 		baseURL = "https://api.mapbox.com"
 	}
-	return &MapboxClient{baseURL: strings.TrimRight(baseURL, "/"), token: strings.TrimSpace(token), http: &http.Client{Timeout: timeout}, interval: 1050 * time.Millisecond}
+	return &MapboxClient{baseURL: strings.TrimRight(baseURL, "/"), token: strings.TrimSpace(token), http: &http.Client{Timeout: timeout}, interval: 1050 * time.Millisecond, matrixCache: newLegCache(65536, 5*time.Minute)}
 }
 func (c *MapboxClient) wait(ctx context.Context) error {
-	c.mu.Lock()
-	now := time.Now()
-	when := c.next
-	if when.Before(now) {
-		when = now
-	}
-	c.next = when.Add(c.interval)
-	c.mu.Unlock()
-	timer := time.NewTimer(time.Until(when))
-	defer timer.Stop()
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-timer.C:
-		return nil
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		c.mu.Lock()
+		now := time.Now()
+		if !now.Before(c.next) {
+			if err := ctx.Err(); err != nil {
+				c.mu.Unlock()
+				return err
+			}
+			c.next = now.Add(c.interval)
+			c.mu.Unlock()
+			return nil
+		}
+		delay := c.next.Sub(now)
+		c.mu.Unlock()
+		timer := time.NewTimer(delay)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return ctx.Err()
+		case <-timer.C:
+		}
 	}
 }
 func (c *MapboxClient) get(ctx context.Context, path string, q url.Values, output any) error {
@@ -114,10 +124,10 @@ func (c *MapboxClient) Matrix(ctx context.Context, points []Point) (Matrix, erro
 // For small catalogs, all coordinates share one request. Larger inputs use
 // blocks of 12 sources and 12 targets, preserving the original row/column order.
 func (c *MapboxClient) Between(ctx context.Context, sources, targets []Point) (Matrix, error) {
-	if err := validatePoints(sources); err != nil {
+	if err := validateCoordinates(sources); err != nil {
 		return nil, err
 	}
-	if err := validatePoints(targets); err != nil {
+	if err := validateCoordinates(targets); err != nil {
 		return nil, err
 	}
 	if c.token == "" {
@@ -154,6 +164,21 @@ func (c *MapboxClient) Between(ctx context.Context, sources, targets []Point) (M
 	return result, nil
 }
 func (c *MapboxClient) block(ctx context.Context, sources, targets []Point) (Matrix, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	profile := mapboxProfile(ctx)
+	if matrix, ok := c.matrixCache.get(profile, sources, targets); ok {
+		return matrix, nil
+	}
+	matrix, err := c.fetchBlock(ctx, sources, targets)
+	if err == nil {
+		c.matrixCache.put(profile, sources, targets, matrix)
+	}
+	return matrix, err
+}
+
+func (c *MapboxClient) fetchBlock(ctx context.Context, sources, targets []Point) (Matrix, error) {
 	var points []Point
 	lookup := make(map[Point]int)
 	add := func(p Point) int {
@@ -230,7 +255,7 @@ func validNumber(n float64) bool { return !math.IsNaN(n) && !math.IsInf(n, 0) &&
 // Route chunks long open paths at shared endpoints and returns polyline6 shapes.
 // Summaries use the provider's normal pace; planner applies pace independently.
 func (c *MapboxClient) Route(ctx context.Context, points []Point) (Route, error) {
-	if err := validatePoints(points); err != nil {
+	if err := validateCoordinates(points); err != nil {
 		return Route{}, err
 	}
 	if len(points) < 2 {

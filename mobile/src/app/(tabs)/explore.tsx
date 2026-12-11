@@ -3,7 +3,7 @@ import type {SessionController} from '../../auth/session';
 import {useVisitedPlaces} from '../../hooks/useVisitedPlaces';
 import {filterVisited,type VisitFilter} from '../../exploration/visited';
 import { router } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { FlatList, Linking, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { api } from '../../api/client';
@@ -35,9 +35,13 @@ function ExploreContent({owner,session}:{owner:number|null;session:SessionContro
   }, []);
   const { state, retry, data: catalog } = useApiResource(load);
   const select = useCallback((id: number) => router.push({ pathname: '/places/[id]', params: { id: String(id) } }), []);
-  const curated = demoPlaces(catalog?.places ?? []);
-  const basePlaces = onlyDemo && curated.length > 0 ? curated : catalog?.places ?? [];
-  const visiblePlaces = filterVisited(basePlaces,visitedIds,visitedIds===null?'all':visitFilter).map(place=>({...place,...(visitedIds===null?{}:{visited:visitedIds.has(place.id)})}));
+  const places = catalog?.places;
+  const curated = useMemo(() => demoPlaces(places ?? []), [places]);
+  const visiblePlaces = useMemo(() => {
+    const base = onlyDemo && curated.length > 0 ? curated : places ?? [];
+    return filterVisited(base, visitedIds, visitedIds === null ? 'all' : visitFilter)
+      .map(place => ({ ...place, ...(visitedIds === null ? {} : { visited: visitedIds.has(place.id) }) }));
+  }, [places, curated, onlyDemo, visitedIds, visitFilter]);
   const token = getMapboxToken();
   const location = useForegroundLocation();
   const [settingsError, setSettingsError] = useState<string>();

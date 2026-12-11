@@ -19,10 +19,9 @@ type RouteGenerator interface {
 }
 
 // RegisterRoutes bounds the complete generation, including provider pacing.
-func RegisterRoutes(r chi.Router, service RouteGenerator) {
-	r.Post("/v1/routes/generate", func(w http.ResponseWriter, r *http.Request) {
-		ctx, cancel := context.WithTimeout(r.Context(), RouteTimeout)
-		defer cancel()
+func RegisterRoutes(r chi.Router, service RouteGenerator, jobs ...*RouteJobs) {
+	generate := func(w http.ResponseWriter, r *http.Request) {
+		ctx := r.Context()
 		input, ok := ReadGenerateRouteRequest(w, r)
 		if !ok {
 			return
@@ -56,5 +55,13 @@ func RegisterRoutes(r chi.Router, service RouteGenerator) {
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write(append(body, '\n'))
+	}
+	r.Post("/v1/routes/generate", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), RouteTimeout)
+		defer cancel()
+		generate(w, r.WithContext(ctx))
 	})
+	if len(jobs) > 0 {
+		jobs[0].register(context.Background(), r, generate)
+	}
 }

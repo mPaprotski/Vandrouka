@@ -3,6 +3,7 @@ package planner
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"time"
 )
@@ -26,15 +27,29 @@ func (p *Planner) EvaluateOrder(req Request, places []Place, matrix DistanceMatr
 	return p.evaluateOrder(req, places, matrix, index, order)
 }
 
-func (p *Planner) evaluateOrder(req Request, places []Place, matrix DistanceMatrix, index map[int64]int, order []int64) (Route, error) {
+type orderWorkspace struct {
+	stops      []Stop
+	visited    map[int64]bool
+	categories map[string]int
+}
+
+func (p *Planner) evaluateOrder(req Request, places []Place, matrix DistanceMatrix, index map[int64]int, order []int64, scratch ...*orderWorkspace) (Route, error) {
 	if req.MaxStops != nil && len(order) > *req.MaxStops {
 		return Route{}, fmt.Errorf("%w: stop limit", ErrInfeasible)
 	}
-	route := Route{Seed: req.Seed, Metrics: Metrics{CategoryCounts: make(map[string]int)}}
+	var work *orderWorkspace
+	if len(scratch) > 0 {
+		work = scratch[0]
+	} else {
+		work = &orderWorkspace{stops: make([]Stop, 0, len(order)), visited: make(map[int64]bool, len(order)), categories: make(map[string]int)}
+	}
+	clear(work.visited)
+	clear(work.categories)
+	route := Route{Seed: req.Seed, Stops: work.stops[:0], Metrics: Metrics{CategoryCounts: work.categories}}
 	current := req.StartAt
 	remaining := time.Duration(req.BudgetMinutes) * time.Minute
 	from := 0
-	visited := make(map[int64]bool, len(order))
+	visited := work.visited
 	var walkTotal time.Duration
 	var valueTotal float64
 	for _, id := range order {
@@ -150,13 +165,15 @@ func (p *Planner) Optimize(req Request, places []Place, matrix DistanceMatrix, r
 	if err != nil {
 		return Route{}, fmt.Errorf("invalid initial route: %w", err)
 	}
+	trial := make([]int64, len(order))
+	work := &orderWorkspace{stops: make([]Stop, 0, len(order)), visited: make(map[int64]bool, len(order)), categories: make(map[string]int)}
 	for pass := 0; pass < MaxOptimizationPasses; pass++ {
 		bestOrder := order
 		improved := false
 		for move := 0; move < 2; move++ {
 			for i := 0; i < len(order)-1; i++ {
 				for j := i + 1; j < len(order); j++ {
-					trial := append([]int64(nil), order...)
+					copy(trial, order)
 					if move == 0 {
 						for a, b := i, j; a < b; a, b = a+1, b-1 {
 							trial[a], trial[b] = trial[b], trial[a]
@@ -164,7 +181,7 @@ func (p *Planner) Optimize(req Request, places []Place, matrix DistanceMatrix, r
 					} else {
 						trial[i], trial[j] = trial[j], trial[i]
 					}
-					candidate, err := p.evaluateOrder(req, places, matrix, index, trial)
+					candidate, err := p.evaluateOrder(req, places, matrix, index, trial, work)
 					if errors.Is(err, ErrInfeasible) {
 						continue
 					}
@@ -173,8 +190,11 @@ func (p *Planner) Optimize(req Request, places []Place, matrix DistanceMatrix, r
 					}
 					// With the same set of visits, earlier departure means less walking.
 					if candidate.Stops[len(candidate.Stops)-1].Departure.Before(best.Stops[len(best.Stops)-1].Departure) {
+						// Candidate borrows the workspace; retain only accepted results.
 						best = candidate
-						bestOrder = trial
+						best.Stops = append([]Stop(nil), candidate.Stops...)
+						best.Metrics.CategoryCounts = maps.Clone(candidate.Metrics.CategoryCounts)
+						bestOrder = append([]int64(nil), trial...)
 						improved = true
 					}
 				}

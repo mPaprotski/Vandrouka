@@ -192,7 +192,7 @@ func (h *mediaHandler) upload(w http.ResponseWriter, r *http.Request) {
 		mediaFailure(w, err)
 		return
 	}
-	photo, err := h.service.Upload(r.Context(), user.ID, place, bytes.NewReader(file), mime)
+	photo, err := h.service.Upload(r.Context(), user.ID, place, bytes.NewBuffer(file), mime)
 	if err != nil {
 		mediaFailure(w, err)
 		return

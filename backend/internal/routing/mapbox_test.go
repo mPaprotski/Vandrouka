@@ -61,13 +61,14 @@ func TestMapboxMatrixBatching(t *testing.T) {
 		json.NewEncoder(w).Encode(map[string]any{"code": "Ok", "durations": durations, "distances": distances})
 	}))
 	defer server.Close()
-	for _, n := range []int{2, 25, 26, 61} {
+	for _, n := range []int{2, 25, 26, 61, 130} {
 		points := make([]Point, n)
 		for i := range points {
 			points[i] = Point{Lon: float64(i), Lat: 53}
 		}
 		calls = 0
-		m, err := testMapbox(server).Matrix(context.Background(), points)
+		client := testMapbox(server)
+		m, err := client.Matrix(context.Background(), points)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -76,6 +77,23 @@ func TestMapboxMatrixBatching(t *testing.T) {
 		}
 		if n > 25 && calls <= 1 {
 			t.Error("matrix was not split")
+		}
+		coldCalls := calls
+		if _, err := client.Matrix(context.Background(), points); err != nil {
+			t.Fatal(err)
+		}
+		if calls != coldCalls {
+			t.Fatal("warm matrix fetched again")
+		}
+		if n > 25 {
+			moved := append([]Point(nil), points...)
+			moved[0].Lat += 0.01
+			if _, err := client.Matrix(context.Background(), moved); err != nil {
+				t.Fatal(err)
+			}
+			if calls-coldCalls >= coldCalls {
+				t.Fatal("moving start refetched unchanged blocks")
+			}
 		}
 		for i := range points {
 			for j := range points {

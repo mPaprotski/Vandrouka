@@ -185,3 +185,21 @@ func TestRouteLimitRejectsInvalidConfiguration(t *testing.T) {
 		}
 	}
 }
+
+func TestRouteLimitSaturationDoesNotRepeatCleanup(t *testing.T) {
+	l := limits(t)
+	now := time.Unix(1000, 0)
+	l.now = func() time.Time { return now }
+	l.nextCleanup = now.Add(time.Minute)
+	for _, key := range []string{"a", "b", "c"} {
+		l.clients[key] = clientBucket{lastSeen: now.Add(-2 * time.Minute)}
+	}
+	if l.admit("d") != 60 || len(l.clients) != 3 {
+		t.Fatal("saturation triggered an unscheduled scan")
+	}
+	now = now.Add(time.Minute)
+	if l.admit("d") != 0 || len(l.clients) != 1 {
+		t.Fatal("scheduled cleanup failed")
+	}
+	<-l.slots
+}

@@ -67,7 +67,7 @@ func (l *RouteLimiter) admit(key string) int {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := l.now()
-	if !now.Before(l.nextCleanup) || len(l.clients) >= l.options.MaxClients {
+	if !now.Before(l.nextCleanup) {
 		for id, bucket := range l.clients {
 			if now.Sub(bucket.lastSeen) >= l.options.IdleTTL {
 				delete(l.clients, id)

@@ -79,6 +79,15 @@ test('document boot, marker click, refresh and empty set work without Mapbox/net
   assert.equal(elements[0].textContent, '●');
   elements[0].click({ stopPropagation() {} });
   assert.deepEqual(messages.shift(), { type: 'select', id: 9 });
+  const originalMarker = markers[0];
+  vm.runInContext(placesScript(points), context);
+  assert.equal(markers.length, 1, 'unchanged places reuse their markers');
+  vm.runInContext(placesScript([{ ...points[0], selected: true, lon: 27.57 }]), context);
+  assert.equal(markers.length, 1, 'selection and movement do not allocate markers');
+  assert.equal(originalMarker.coordinates[0], 27.57);
+  assert.equal(elements[0].style.outline, '4px solid #3778A7');
+  vm.runInContext(placesScript(points), context);
+  assert.equal(elements[0].style.outline, '');
   vm.runInContext(placesScript([]), context);
   assert.equal(markers[0].removed, true);
   vm.runInContext(placesScript([{...points[0],visited:true}]), context);
