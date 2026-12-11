@@ -52,7 +52,15 @@ func sanitize(reader io.Reader, declaredMIME string, anonymize bool) (Image, err
 	if declaredMIME != "image/jpeg" && declaredMIME != "image/png" {
 		return Image{}, ErrUnsupported
 	}
-	raw, err := io.ReadAll(io.LimitReader(reader, MaxFileBytes+1))
+	// HTTP/quest callers already own the complete upload. Borrow their bytes
+	// synchronously; do not retain them after encoding the sanitized image.
+	var raw []byte
+	var err error
+	if buffer, ok := reader.(*bytes.Buffer); ok {
+		raw = buffer.Next(min(buffer.Len(), MaxFileBytes+1))
+	} else {
+		raw, err = io.ReadAll(io.LimitReader(reader, MaxFileBytes+1))
+	}
 	if err != nil {
 		return Image{}, ErrInvalid
 	}

@@ -226,9 +226,11 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("configure route limits: %w", err)
 	}
+	routeJobs := apihttp.NewPostgresRouteJobs(pool)
+	defer routeJobs.Close()
 	r.Group(func(r chi.Router) {
 		r.Use(apihttp.RouteResponses(apihttp.RouteTimeout), limiter.Middleware)
-		apihttp.RegisterRoutes(r, service)
+		apihttp.RegisterRoutes(r, service, routeJobs)
 		apihttp.RegisterRecalculation(r, service)
 	})
 	srv := &http.Server{Addr: fmt.Sprintf(":%d", cfg.HTTPPort), Handler: r,

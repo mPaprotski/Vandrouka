@@ -2026,6 +2026,88 @@ paths:
       x-implementation-status: implemented
       tags:
       - Catalog
+  /v1/routes/jobs:
+    post:
+      tags: [Routes]
+      operationId: createRouteJob
+      summary: Создать устойчивое задание построения маршрута
+      description: Запрос сохраняется в PostgreSQL до ответа. После перезапуска незавершённый расчёт выполняется повторно. Максимум 16 сохранённых заданий и 2 активных исполнителя на базу данных.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenerateRouteRequest'
+      responses:
+        '202':
+          description: Задание сохранено
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [job_id]
+                additionalProperties: false
+                properties:
+                  job_id:
+                    type: string
+                    pattern: '^[0-9a-f]{48}$'
+        '400':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /v1/routes/jobs/{job_id}:
+    get:
+      tags: [Routes]
+      operationId: getRouteJob
+      summary: Получить состояние или результат расчёта
+      description: Результат доступен пять минут после завершения, в том числе после перезапуска API. При ошибке расчёта возвращается сохранённый код и APIError.
+      parameters:
+      - name: job_id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: '^[0-9a-f]{48}$'
+      responses:
+        '200':
+          description: Сохранённый результат
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenerateRouteResponse'
+        '202':
+          description: Задание ожидает исполнения или выполняется
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Рекомендуемый интервал опроса в секундах
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [pending]
+                additionalProperties: false
+                properties:
+                  pending:
+                    type: boolean
+                    enum: [true]
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/routes/generate:
     post:
       tags:

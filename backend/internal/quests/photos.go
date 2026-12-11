@@ -91,7 +91,7 @@ func (p Postgres) UploadPhoto(ctx context.Context, owner int64, id string, raw [
 		return Attempt{}, err
 	}
 	if !reserved.Replay {
-		prepared, err := photos.PrepareQuest(ctx, bytes.NewReader(raw), mime)
+		prepared, err := photos.PrepareQuest(ctx, bytes.NewBuffer(raw), mime)
 		if err == nil {
 			err = photos.SaveQuest(ctx, owner, reserved.PhotoID, prepared)
 		}

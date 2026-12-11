@@ -2,6 +2,7 @@ package planner
 
 import (
 	"errors"
+	"fmt"
 	"reflect"
 	"testing"
 	"time"
@@ -187,5 +188,40 @@ func TestEvaluateOrderMatchesGreedy(t *testing.T) {
 		if !reflect.DeepEqual(greedy, evaluated) {
 			t.Fatalf("pace %s: greedy=%+v evaluated=%+v", pace, greedy, evaluated)
 		}
+	}
+}
+
+func BenchmarkOptimize(b *testing.B) {
+	for _, n := range []int{10, 30, 60, 100} {
+		b.Run(fmt.Sprint(n), func(b *testing.B) {
+			req := auditRequest()
+			req.BudgetMinutes = 1440
+			places := make([]Place, n)
+			order := make([]int64, n)
+			matrix := make(SliceMatrix, n+1)
+			for i := range matrix {
+				matrix[i] = make([]routing.Leg, n+1)
+				for j := range matrix[i] {
+					matrix[i][j] = routing.Leg{Reachable: true, Seconds: 1, Kilometers: 0.001}
+				}
+			}
+			for i := range places {
+				places[i] = auditPlace(int64(i + 1))
+				places[i].VisitMinutes = 1
+				order[i] = int64(i + 1)
+			}
+			p := New()
+			route, err := p.EvaluateOrder(req, places, matrix, order)
+			if err != nil {
+				b.Fatal(err)
+			}
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				if _, err := p.Optimize(req, places, matrix, route); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
 	}
 }

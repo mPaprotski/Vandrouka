@@ -10,7 +10,11 @@ func CanVisit(place Place, arrival time.Time) bool {
 	if arrival.IsZero() || place.VisitMinutes <= 0 || place.VisitMinutes > 1440 {
 		return false
 	}
-	intervals, exception := place.Schedule.Exceptions[arrival.Format("2006-01-02")]
+	var intervals []Interval
+	exception := false
+	if len(place.Schedule.Exceptions) > 0 {
+		intervals, exception = place.Schedule.Exceptions[arrival.Format("2006-01-02")]
+	}
 	if !exception {
 		if !place.Schedule.Known {
 			return true

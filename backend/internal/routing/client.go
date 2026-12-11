@@ -52,6 +52,14 @@ func validatePoints(points []Point) error {
 	if len(points) == 0 || len(points) > 100 {
 		return fmt.Errorf("expected 1–100 points")
 	}
+	return validateCoordinates(points)
+}
+
+// A provider's single-request point limit must not reject an entire batched catalog.
+func validateCoordinates(points []Point) error {
+	if len(points) == 0 {
+		return fmt.Errorf("expected at least one point")
+	}
 	for _, p := range points {
 		if math.IsNaN(p.Lat) || math.IsNaN(p.Lon) || math.Abs(p.Lat) > 90 || math.Abs(p.Lon) > 180 {
 			return fmt.Errorf("invalid coordinates")
