@@ -138,6 +138,22 @@ func TestCaptureLifecyclePostgres(t *testing.T) {
 	if _, err = p.Confirm(ctx, owner, b.ID, ids[0]); !errors.Is(err, ErrConflict) {
 		t.Fatalf("cancelled selectable: %v", err)
 	}
+	// An inactive candidate terminates the draft, so a client with an uncertain
+	// selection can recover with GET instead of retrying an impossible choice.
+	c, err := p.Create(ctx, owner, uuid.NewString(), location, time.Now())
+	must(err)
+	_, err = p.Upload(ctx, owner, c.ID, buffer.Bytes(), "image/png", photos)
+	must(err)
+	_, err = pool.Exec(ctx, `UPDATE places SET is_active=false WHERE id=$1`, ids[0])
+	must(err)
+	if _, err = p.Confirm(ctx, owner, c.ID, ids[0]); !errors.Is(err, ErrConflict) {
+		t.Fatalf("inactive candidate: %v", err)
+	}
+	c, err = p.Get(ctx, owner, c.ID)
+	must(err)
+	if c.Status != "cancelled" {
+		t.Fatal("unavailable selection cannot recover")
+	}
 }
 
 type testObjects struct{ items map[string][]byte }

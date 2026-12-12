@@ -290,11 +290,22 @@ func (p Postgres) Confirm(ctx context.Context, owner int64, id string, place int
 	var lat, lon float64
 	var active bool
 	err = tx.QueryRow(ctx, `SELECT lat,lon,is_active FROM places WHERE id=$1 FOR SHARE`, place).Scan(&lat, &lon, &active)
-	if err != nil {
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return visits.Result{}, err
 	}
 	distance := visits.DistanceM(lat, lon, a.Location.Lat, a.Location.Lon)
-	if !active || distance > ExtendedRadius {
+	if errors.Is(err, pgx.ErrNoRows) || !active || distance > ExtendedRadius {
+		// Make a permanently unavailable choice recoverable on GET. The client
+		// must never remain locked to an object which can no longer confirm.
+		if _, err = tx.Exec(ctx, `UPDATE nearby_captures SET status='cancelled' WHERE id=$1`, id); err != nil {
+			return visits.Result{}, err
+		}
+		if _, err = tx.Exec(ctx, `UPDATE visit_photos SET deleted_at=COALESCE(deleted_at,NOW()) WHERE id=$1`, *a.PhotoID); err != nil {
+			return visits.Result{}, err
+		}
+		if err = tx.Commit(ctx); err != nil {
+			return visits.Result{}, err
+		}
 		return visits.Result{}, ErrConflict
 	}
 	var status string
