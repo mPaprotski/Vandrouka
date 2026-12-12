@@ -77,7 +77,6 @@ function ExploreContent({owner,session}:{owner:number|null;session:SessionContro
       {catalog&&visiblePlaces.length===0&&<View style={styles.notice}><Text style={styles.note}>По этому фильтру мест нет. Выберите «Все».</Text></View>}
     </View>
     <View pointerEvents="box-none" style={styles.bottom}>
-      <Pressable accessibilityRole="button" accessibilityLabel="Открыть камеру" onPress={()=>router.push('/camera')} style={styles.camera}><Text style={styles.cameraText}>◎ Камера</Text></Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel="Показать моё положение" onPress={()=>{void location.locate();setCenterRequest(v=>v+1);}} style={styles.locate}><Text style={styles.locateText}>⌖</Text></Pressable>
     </View>
   </SafeAreaView>;

@@ -19,6 +19,7 @@ COPY --from=builder /api /api
 COPY --from=builder /migrate /migrate
 COPY --from=builder /import /import
 COPY migrations /app/migrations
+COPY --chmod=755 start.sh /app/start.sh
 WORKDIR /app
 EXPOSE 8080
-ENTRYPOINT ["/api"]
+ENTRYPOINT ["/app/start.sh"]
