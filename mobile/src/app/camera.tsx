@@ -42,7 +42,8 @@ function NearbyCamera({owner,session}:{owner:number;session:SessionController}){
  const stage=candidateStage(state.attempt?.candidates??[],state.expanded);
  const busy=['capturing','sending','confirming','restoring'].includes(state.status);
  const reset=async()=>{if(await flow.reset()){setSelected(undefined);setError(undefined);setReady(false);}};
- const leave=async()=>{if(state.status==='confirmed'||await flow.reset())router.back();};
+ const returnToMap=()=>{if(router.canGoBack())router.back();else router.replace('/explore');};
+ const leave=async()=>{if(state.status==='confirmed'||await flow.reset())returnToMap();};
  return <SafeAreaView style={styles.screen}>
   <View style={styles.heading}><Text style={styles.title}>Фото места</Text><Pressable accessibilityRole="button" accessibilityLabel="Закрыть камеру" disabled={busy||state.locked} onPress={()=>void leave()} style={styles.close}><Text style={styles.title}>×</Text></Pressable></View>
   <View style={styles.viewfinder}>
@@ -65,7 +66,7 @@ function NearbyCamera({owner,session}:{owner:number;session:SessionController}){
     </>}
     {state.status==='empty'&&<><Text style={styles.title}>Не нашли ваше место</Text><Text style={styles.note}>Попробуйте подойти ближе к достопримечательности и сделать новый снимок.</Text><AppButton title="Переснять" onPress={()=>void reset()}/><AppButton title="Вернуться к карте" variant="secondary" onPress={()=>void leave()}/></>}
     {state.status==='error'&&<><AppButton title={state.locked?'Проверить результат':'Повторить отправку'} disabled={!active} onPress={()=>void flow.retry()}/>{!state.locked&&<AppButton title="Переснять" variant="secondary" onPress={()=>void reset()}/>}</>}
-    {state.status==='confirmed'&&<><Text style={styles.title}>Посещение сохранено</Text><Text style={styles.note}>{state.result?.xp_awarded===100?'Новое место — +100 XP':'Повторное посещение — 0 XP'}</Text><AppButton title="Вернуться к карте" onPress={()=>router.back()}/><AppButton title="Сделать ещё снимок" variant="secondary" onPress={()=>void reset()}/></>}
+    {state.status==='confirmed'&&<><Text style={styles.title}>Посещение сохранено</Text><Text style={styles.note}>{state.result?.xp_awarded===100?'Новое место — +100 XP':'Повторное посещение — 0 XP'}</Text><AppButton title="Вернуться к карте" onPress={returnToMap}/><AppButton title="Сделать ещё снимок" variant="secondary" onPress={()=>void reset()}/></>}
    </ScrollView>
   </View>
  </SafeAreaView>;
