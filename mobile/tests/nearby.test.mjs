@@ -30,3 +30,28 @@ test('empty candidates bypass selection and offer another shot',async()=>{const 
 test('storage failure prevents all network operations',async()=>{
  const f=fixture({storage:{read:async()=>null,write:async()=>{throw Error('storage');}}});await f.flow.restore();await f.flow.capture(async()=>photo);assert.equal(f.stats().uploads,0);assert.equal(f.stats().confirms,0);
 });
+test('unreadable saved attempt cannot be overwritten by a new shot',async()=>{
+ let readable=false,saved=null;const f=fixture({storage:{read:async()=>{if(!readable)throw Error('locked storage');return saved;},write:async v=>{saved=v;}}});
+ await f.flow.restore();assert.equal(f.flow.getSnapshot().status,'error');assert.equal(await f.flow.reset(),false);
+ await f.flow.capture(async()=>photo);assert.equal(saved,null);readable=true;await f.flow.retry();assert.equal(f.flow.getSnapshot().status,'camera');
+});
+test('retake works when creation never reached the server',async()=>{
+ const missing=()=>Object.assign(Error('missing'),{status:404});const f=fixture({get:async()=>{throw missing();},create:async()=>{throw Error('offline');},cancel:async()=>{throw missing();}});
+ await f.flow.restore();await f.flow.capture(async()=>photo);assert.equal(f.flow.getSnapshot().status,'error');assert.equal(await f.flow.reset(),true);assert.equal(f.stats().saved,null);
+});
+test('a pending local confirmation write blocks retake and duplicate actions',async()=>{
+ const f=fixture();await f.flow.restore();await f.flow.capture(async()=>photo);let finish;const actual=f.d.storage.write;
+ f.d.storage.write=async v=>{if(v?.selected!==undefined)await new Promise(resolve=>{finish=resolve;});await actual(v);};
+ const confirmation=f.flow.confirm(1);assert.equal(await f.flow.reset(),false);await f.flow.confirm(2);
+ const write=f.d.storage.write;f.d.storage.write=actual;finish();await confirmation;assert.equal(f.flow.getSnapshot().status,'confirmed');assert.equal(f.stats().confirms,1);
+});
+test('restoring an expired selection unlocks retake without creating another visit',async()=>{
+ const f=fixture();await f.flow.restore();await f.flow.capture(async()=>photo);
+ f.attempt.expires_at=new Date(Date.now()-1000).toISOString();await f.flow.confirm(1);
+ assert.equal(f.flow.getSnapshot().status,'empty');assert.equal(f.stats().saved,null);assert.equal(f.stats().confirms,0);assert.equal(await f.flow.reset(),true);
+});
+test('mismatched recovery response never erases a durable request',async()=>{
+ const f=fixture();await f.flow.restore();await f.flow.capture(async()=>photo);
+ f.d.get=async()=>({...f.attempt,id:'another-capture'});await f.flow.confirm(1);
+ assert.equal(f.flow.getSnapshot().status,'error');assert.equal(f.flow.getSnapshot().locked,true);assert.ok(f.stats().saved);assert.equal(f.stats().confirms,0);
+});
