@@ -12,7 +12,7 @@ import (
 
 type Postgres struct{ Pool *pgxpool.Pool }
 
-const photoColumns = `id::text,user_id,place_id,object_key,status,mime_type,size_bytes,width,height,sha256,created_at,upload_expires_at,ready_at,deleted_at`
+const photoColumns = `id::text,user_id,COALESCE(place_id,0),object_key,status,mime_type,size_bytes,width,height,sha256,created_at,upload_expires_at,ready_at,deleted_at`
 
 func scanPhoto(row pgx.Row) (visits.Photo, error) {
 	var p visits.Photo
@@ -84,7 +84,7 @@ func (p Postgres) Abort(ctx context.Context, owner int64, id string) error {
 
 // Ordinary photo endpoints can open a quest image once it is part of
 // the owner's confirmed visit. Unsubmitted and pending images stay in quests.
-const ordinaryPhotoAccess = `(purpose='visit' OR EXISTS (
+const ordinaryPhotoAccess = `(purpose IN ('visit','capture') OR EXISTS (
 	SELECT 1 FROM visits v WHERE v.photo_id=visit_photos.id AND v.status='confirmed'
 ))`
 

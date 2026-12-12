@@ -1,3 +1,4 @@
+import {LocationTracking} from '../location/LocationTracking';
 import { WalkSync } from '../walks/WalkSync';
 import { SessionProvider } from '../auth/SessionProvider';
 import { router, Stack } from 'expo-router';
@@ -24,6 +25,7 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <SessionProvider>
         <WalkSync />
+<LocationTracking />
  <StatusBar style="dark" />
       <Stack screenOptions={{
         headerStyle: { backgroundColor: '#F7F4EC' },
@@ -35,7 +37,8 @@ export default function RootLayout() {
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="quests" options={{ headerShown: false }} />
         <Stack.Screen name="places/[id]" options={{ title: 'Место', headerLeft: () => <BackButton /> }} />
-        <Stack.Screen name="capture/[id]" options={{title:"Фото места",headerLeft:()=> <BackButton />}} />
+        <Stack.Screen name="camera" options={{headerShown:false}} />
+<Stack.Screen name="capture/[id]" options={{title:"Фото места",headerLeft:()=> <BackButton />}} />
         <Stack.Screen name="auth-check" options={{ title: 'Проверка OAuth', headerLeft: () => <BackButton /> }} />
         <Stack.Screen name="auth-return" options={{ title: 'Завершение входа' }} />
         <Stack.Screen name="account-methods" options={{ title: 'Способы входа' }} />

@@ -8,9 +8,9 @@ import { AppButton } from './ui/AppButton';
 import { EmptyState, ErrorState, LoadingState } from './ui/ContentState';
 import { colors } from './ui/theme';
 
-export function PlacesMap({ token, places, position, onSelect, onShowList, route }: {
+export function PlacesMap({ token, places, position, onSelect, onShowList, route, centerRequest = 0 }: {
   token: string | null; places: readonly MapPlace[]; position: PositionFix | null; onSelect: (id: number) => void; onShowList: () => void;
-  route?: MapWalk;
+  route?: MapWalk; centerRequest?:number;
 }) {
   // WebView 14 defaults its extra props generic to undefined; specify object for strict TS.
   const webView = useRef<WebView<object>>(null);
@@ -51,6 +51,12 @@ export function PlacesMap({ token, places, position, onSelect, onShowList, route
   useEffect(() => {
     if (phase === 'ready') webView.current?.injectJavaScript(userLocationScript(position, !route));
   }, [position, phase, route]);
+
+  useEffect(() => {
+    if (phase === 'ready' && centerRequest > 0) webView.current?.injectJavaScript(userLocationScript(position, true, true));
+    // Coordinates update independently; recenter only on an explicit request.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [centerRequest, phase]);
 
   function openAttribution(url: string) {
     try {
@@ -142,7 +148,7 @@ const styles = StyleSheet.create({
   walkControls: { position: 'absolute', bottom: 12, left: 12, right: 12, gap: 8 },
   container: { flex: 1, backgroundColor: colors.background },
   webview: { flex: 1, backgroundColor: colors.background },
-  fallback: { padding: 22 },
+  fallback: { flex:1, justifyContent:'center', padding: 22 },
   tileNotice: { position: 'absolute', top: 12, left: 12, right: 60, borderRadius: 12, backgroundColor: colors.surface, padding: 12, flexDirection: 'row', gap: 10 },
   noticeText: { flex: 1, color: colors.secondary, fontSize: 13 },
   loadingOverlay: { backgroundColor: 'transparent', justifyContent: 'flex-end' },

@@ -2601,6 +2601,125 @@ paths:
         Подтверждение должно принадлежать владельцу и соответствовать остановке и времени прогулки. XP сохраняется
         из первоначального результата. Повтор не заменяет первое связанное посещение. Скрытое посещение
         сохраняет отметку прогресса, его фото и время исключаются из дневника.
+  /v1/captures/{capture_id}:
+    parameters:
+    - {name: capture_id, in: path, required: true, schema: {type: string, format: uuid}}
+    put:
+      summary: Создать попытку съёмки и найти места до 150 м
+      security: [{BearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [location]
+              properties:
+                location: {$ref: '#/components/schemas/VisitLocation'}
+      responses:
+        '200':
+          description: Операция выполнена
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/NearbyCapture'}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '410': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+    get:
+      summary: Восстановить попытку съёмки
+      security: [{BearerAuth: []}]
+      responses:
+        '200':
+          description: Операция выполнена
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/NearbyCapture'}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '410': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+    delete:
+      summary: Отменить неподтверждённую съёмку
+      security: [{BearerAuth: []}]
+      responses:
+        '204': {description: Попытка отменена}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '410': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /v1/captures/{capture_id}/photo:
+    parameters:
+    - {name: capture_id, in: path, required: true, schema: {type: string, format: uuid}}
+    put:
+      summary: Загрузить фото без заранее выбранного места
+      security: [{BearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: {type: string, format: binary}
+      responses:
+        '200':
+          description: Операция выполнена
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/NearbyCapture'}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '410': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /v1/captures/{capture_id}/confirm:
+    parameters:
+    - {name: capture_id, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      summary: Подтвердить выбранного кандидата
+      security: [{BearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [place_id]
+              properties:
+                place_id: {type: integer, format: int64, minimum: 1}
+      responses:
+        '200':
+          description: Операция выполнена
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/VisitResult'}
+        '201':
+          description: Операция выполнена
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/VisitResult'}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '410': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
 components:
   securitySchemes:
     BearerAuth:
@@ -2684,6 +2803,29 @@ components:
                 токен или истёк срок запроса. Токен и внутренние URL не возвращаются
                 клиенту.
   schemas:
+    NearbyCapture:
+      type: object
+      required: [id, status, candidates, photo_id, photo_ready, selected_place_id, expires_at]
+      properties:
+        id: {type: string, format: uuid}
+        status: {type: string, enum: [draft, confirmed, cancelled]}
+        photo_id: {type: string, format: uuid, nullable: true}
+        photo_ready: {type: boolean}
+        selected_place_id: {type: integer, format: int64, nullable: true}
+        expires_at: {type: string, format: date-time}
+        outcome: {$ref: '#/components/schemas/VisitResult'}
+        candidates:
+          type: array
+          description: Все активные места до 150 м. Сначала интерфейс показывает места до 100 м; выбор обязателен даже для одного объекта.
+          items:
+            type: object
+            required: [id, name, lat, lon, distance_m]
+            properties:
+              id: {type: integer, format: int64}
+              name: {type: string}
+              lat: {type: number, minimum: -90, maximum: 90}
+              lon: {type: number, minimum: -180, maximum: 180}
+              distance_m: {type: number, minimum: 0, maximum: 150}
     PhotoQuest:
       type: object
       properties:

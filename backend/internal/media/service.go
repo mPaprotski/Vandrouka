@@ -162,3 +162,8 @@ func (s *Service) Cleanup(ctx context.Context) error {
 	now := s.Now().UTC()
 	return s.Repository.Cleanup(ctx, now, now.Add(-24*time.Hour), s.Objects.Delete)
 }
+
+// PrepareCapture applies the same sanitization and configured face anonymization as ordinary visit photos.
+func (s *Service) PrepareCapture(ctx context.Context, reader io.Reader, mime string) (Image, error) {
+	return s.prepare(ctx, reader, mime)
+}

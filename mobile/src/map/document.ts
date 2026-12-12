@@ -121,9 +121,9 @@ export function mapDocument(token: string): string {
     if(!ready)return;
     var marker=document.createElement('div');
     marker.style.cssText='width:18px;height:18px;background:#3778A7;border:3px solid white;border-radius:50%;box-shadow:0 0 0 8px #3778a733';
-    marker.setAttribute('aria-label','Ваше положение на момент запроса');
+    marker.setAttribute('aria-label','Ваше текущее положение');
     userMarker=new mapboxgl.Marker({element:marker}).setLngLat([position.longitude,position.latitude]).addTo(map);
-    if(follow!==false && (force || position.timestamp!==lastLocationTimestamp)){map.flyTo({center:[position.longitude,position.latitude],zoom:15});lastLocationTimestamp=position.timestamp;}
+    if(follow!==false && (force || lastLocationTimestamp===null)){map.flyTo({center:[position.longitude,position.latitude],zoom:15});lastLocationTimestamp=position.timestamp;}
   };
   window.startMap=function(){
     send({type:'progress',stage:'library'});

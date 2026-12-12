@@ -1,3 +1,4 @@
+import type {PendingCapture} from './nearby';
 import {createOwnedStore} from './ownedStore';
 import * as SecureStore from 'expo-secure-store';
 import * as Crypto from 'expo-crypto';
@@ -18,4 +19,13 @@ export function secureAttemptStorage(origin:string,owner:number,place:number){
 }
 export async function clearAccountAttempts(origin:string,owner:number,legacyPlaces:readonly number[]=[]){
  await createOwnedStore(await prefix(origin,owner),store).clear(legacyPlaces);
+ await store.set((await prefix(origin,owner))+'.capture',null);
+}
+
+export function secureCaptureStorage(origin:string,owner:number){
+ const key=prefix(origin,owner).then(p=>p+'.capture');
+ return {
+  async read():Promise<PendingCapture|null>{const raw=await store.get(await key);if(raw===null)return null;const p=JSON.parse(raw);if(!p||typeof p.id!=='string'||!p.location||!p.photo||typeof p.photo.uri!=='string')throw Error('Не удалось восстановить съёмку.');return p;},
+  async write(value:PendingCapture|null){await store.set(await key,value===null?null:JSON.stringify(value));},
+ };
 }

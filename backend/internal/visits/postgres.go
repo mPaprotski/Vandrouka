@@ -147,3 +147,10 @@ func recordVisit(ctx context.Context, tx pgx.Tx, v Visit, awardedAt time.Time) (
 	}
 	return Result{Visit: v, XPAwarded: xp}, nil
 }
+
+// RecordCaptureVisit participates in a transaction which has locked the owner,
+// validated the candidate and bound the ready photo to its selected place.
+func RecordCaptureVisit(ctx context.Context, tx pgx.Tx, owner, place int64, photo, key string, hash []byte, location Location, distance float64, now time.Time) (Result, error) {
+	now = now.UTC().Truncate(time.Microsecond)
+	return recordVisit(ctx, tx, Visit{UserID: owner, PlaceID: place, PhotoID: photo, IdempotencyKey: key, RequestHash: hash, Status: Confirmed, CreatedAt: now, ConfirmedAt: &now, LocationObservedAt: &location.ObservedAt, DistanceM: &distance, AccuracyM: &location.AccuracyM}, now)
+}

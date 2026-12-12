@@ -14,3 +14,7 @@ __pycache__/
 
 # Working reference data lives outside the repository in ../data
 /data/
+
+# Local tooling symlinks and generated preview artifacts
+**/node_modules
+/outputs/

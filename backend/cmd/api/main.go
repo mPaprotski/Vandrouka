@@ -13,6 +13,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 	"github.com/yourname/vandrouka/backend/internal/auth"
+	"github.com/yourname/vandrouka/backend/internal/captures"
 	"github.com/yourname/vandrouka/backend/internal/config"
 	"github.com/yourname/vandrouka/backend/internal/content"
 	"github.com/yourname/vandrouka/backend/internal/data"
@@ -178,6 +179,7 @@ func run() error {
 		return fmt.Errorf("unsupported MEDIA_ANONYMIZER")
 	}
 
+	captureDB := captures.Postgres{Pool: pool}
 	questDB := quests.Postgres{
 		Pool: pool,
 		Catalog: func(tx pgx.Tx) quests.PlaceReader {
@@ -192,6 +194,7 @@ func run() error {
 		r.Use(apihttp.MediaResponses(45 * time.Second))
 		mediaHTTP := apihttp.RegisterMedia(r, authentication, photos)
 		mediaHTTP.RegisterQuestPhotos(r, questDB, photos)
+		mediaHTTP.RegisterCaptures(r, captureDB, photos)
 	})
 	if cfg.MediaS3Endpoint != "" {
 		workerCtx, workerCancel := context.WithCancel(ctx)
@@ -204,6 +207,9 @@ func run() error {
 				cycle, cancel := context.WithTimeout(workerCtx, 30*time.Second)
 				if err := questDB.ExpirePhotos(cycle); err != nil && workerCtx.Err() == nil {
 					slog.Warn("quest photo expiration pending", "code", "quest_photo_expiration_failed")
+				}
+				if err := captureDB.Cleanup(cycle); err != nil {
+					slog.Warn("capture cleanup pending")
 				}
 				if err := photos.Cleanup(cycle); err != nil && workerCtx.Err() == nil {
 					slog.Warn("media cleanup pending", "code", "media_unavailable")

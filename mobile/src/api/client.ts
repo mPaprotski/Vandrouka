@@ -1,3 +1,4 @@
+import type {CaptureAttempt} from '../visits/nearby';
 import {createOAuthAPI} from '../auth/oauth-api.ts';
 import { createWalkApi } from '../walks/api.ts';
 import { ApiError } from './errors.ts';
@@ -86,6 +87,13 @@ export function decodeExploration(value:unknown):Exploration{
  });
  if(collections.length>10)return invalid();
  return {discovered_places:count,achievements,collections};
+}
+function decodeCapture(value:unknown):CaptureAttempt{
+ const v=object(value);const id=named(v.id);if(!/^[a-f0-9-]{36}$/i.test(id)||!['draft','confirmed','cancelled'].includes(String(v.status)))return invalid();
+ const candidates=array(v.candidates,value=>{const c=object(value);const distance=Number(c.distance_m);if(typeof c.distance_m!=='number'||!Number.isFinite(distance)||distance<0||distance>150)return invalid();if(typeof c.lat!=='number'||!Number.isFinite(c.lat)||Math.abs(c.lat)>90||typeof c.lon!=='number'||!Number.isFinite(c.lon)||Math.abs(c.lon)>180)return invalid();return {id:integer(c.id),name:named(c.name),distance_m:distance,lat:c.lat,lon:c.lon};});
+ if(new Set(candidates.map(c=>c.id)).size!==candidates.length)return invalid();
+ const photo=v.photo_id===null?null:named(v.photo_id);if(photo!==null&&!/^[a-f0-9-]{36}$/i.test(photo))return invalid();
+ return {id,status:v.status as CaptureAttempt['status'],candidates,photo_id:photo,photo_ready:boolean(v.photo_ready),selected_place_id:v.selected_place_id===null?null:integer(v.selected_place_id),expires_at:timestamp(v.expires_at),...(v.outcome?{outcome:decodeVisitOutcome(v.outcome)}:{})};
 }
 export type RequestOptions = { signal?: AbortSignal; timeoutMs?: number };
 export { ApiError } from './errors.ts';
@@ -255,6 +263,15 @@ export function createApiClient(options: { baseUrl?: string; fetcher?: typeof fe
     oauth: createOAuthAPI(request,options.baseUrl === undefined ? getApiBaseUrl() : parseApiBaseUrl(options.baseUrl)),
     quests: createQuestApi(request),
     walks: createWalkApi(request),
+    createCapture:(id:string,location:VisitInput['location'],accessToken:string,o?:RequestOptions)=>request(`/v1/captures/${captureId(id)}`,decodeCapture,o,{method:'PUT',body:{location},accessToken}),
+    getCapture:(id:string,accessToken:string,o?:RequestOptions)=>request(`/v1/captures/${captureId(id)}`,decodeCapture,o,{accessToken}),
+    uploadCapture:(id:string,photo:LocalPhoto,accessToken:string,o:RequestOptions={})=>{
+      if(!photo.uri.startsWith('file://')||photo.size<1||photo.size>10*1024*1024)throw new ApiError('invalid_request','Снимок недоступен. Переснимите его.');
+      const form=new FormData();form.append('file',photo.file??({uri:photo.uri,type:'image/jpeg',name:'capture.jpg'} as unknown as Blob));
+      return request(`/v1/captures/${captureId(id)}/photo`,decodeCapture,{...o,timeoutMs:o.timeoutMs??60000},{method:'PUT',form,accessToken});
+    },
+    confirmCapture:(id:string,place:number,accessToken:string,o?:RequestOptions)=>request(`/v1/captures/${captureId(id)}/confirm`,decodeVisitOutcome,o,{method:'POST',body:{place_id:place},accessToken}),
+    cancelCapture:(id:string,accessToken:string,o?:RequestOptions)=>request(`/v1/captures/${captureId(id)}`,()=>undefined,o,{method:'DELETE',accessToken}),
     getExploration:(accessToken:string,o?:RequestOptions)=>request('/v1/me/exploration',decodeExploration,o,{accessToken}),
     deleteAccount:(password:string,accessToken:string,o?:RequestOptions)=>request('/v1/me',()=>undefined,o,{method:'DELETE',body:{password},accessToken}),
     hideVisit:(id:number,accessToken:string,o?:RequestOptions)=>{
@@ -322,3 +339,5 @@ export function createApiClient(options: { baseUrl?: string; fetcher?: typeof fe
 }
 
 export const api = createApiClient();
+
+function captureId(id:string){if(!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id))throw new ApiError('invalid_request','Некорректная попытка съёмки.');return id;}
