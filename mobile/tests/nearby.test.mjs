@@ -55,3 +55,8 @@ test('mismatched recovery response never erases a durable request',async()=>{
  f.d.get=async()=>({...f.attempt,id:'another-capture'});await f.flow.confirm(1);
  assert.equal(f.flow.getSnapshot().status,'error');assert.equal(f.flow.getSnapshot().locked,true);assert.ok(f.stats().saved);assert.equal(f.stats().confirms,0);
 });
+test('double retake shares one cancellation and cannot erase a later capture',async()=>{
+ let finish,cancelled=0;const f=fixture({cancel:async()=>{cancelled++;await new Promise(resolve=>{finish=resolve;});}});
+ await f.flow.restore();await f.flow.capture(async()=>photo);
+ const first=f.flow.reset();const second=f.flow.reset();assert.equal(cancelled,1);assert.equal(await second,false);finish();assert.equal(await first,true);assert.equal(f.flow.getSnapshot().status,'camera');
+});

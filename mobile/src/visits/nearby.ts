@@ -18,7 +18,7 @@ type Dependencies={
  cancel(id:string):Promise<void>;removeLocal(uri:string):Promise<void>;
 };
 export function createNearbyController(d:Dependencies){
- let state:NearbyState={status:'restoring'},pending:PendingCapture|null=null,current:AbortController|undefined,disposed=false,restored=false,restoring=false;
+ let state:NearbyState={status:'restoring'},pending:PendingCapture|null=null,current:AbortController|undefined,disposed=false,restored=false,restoring=false,resetting=false;
  const listeners=new Set<()=>void>();const publish=(next:NearbyState)=>{if(!disposed){state=next;listeners.forEach(fn=>fn());}};
  const failed=(e:unknown)=>publish({status:'error',attempt:state.attempt,locked:!restored||pending?.selected!==undefined,message:e instanceof Error?e.message:'Не удалось выполнить действие.'});
  async function settle(result:VisitOutcome){
@@ -26,7 +26,7 @@ export function createNearbyController(d:Dependencies){
   await d.storage.write(null);if(pending)void d.removeLocal(pending.photo.uri).catch(()=>{});pending=null;publish({status:'confirmed',result});
  }
  async function send(){
-  if(!pending||current||disposed)return;const abort=new AbortController();current=abort;publish({status:pending.selected!==undefined?'confirming':'sending',locked:pending.selected!==undefined});
+  if(!pending||current||disposed||resetting)return;const abort=new AbortController();current=abort;publish({status:pending.selected!==undefined?'confirming':'sending',locked:pending.selected!==undefined});
   try{
    await d.storage.write(pending);
    let attempt=await d.get(pending.id,abort.signal).catch(async e=>{if((e as {status?:number}).status===404)return d.create(pending!.id,pending!.location,abort.signal);throw e;});
@@ -46,7 +46,7 @@ export function createNearbyController(d:Dependencies){
   try{pending=await d.storage.read();restored=true;if(pending)await send();else publish({status:'camera'});}catch(e){failed(e);}finally{restoring=false;}
  }
  async function capture(take:()=>Promise<LocalPhoto>){
-  if(disposed||current||!restored||state.status!=='camera')return;const abort=new AbortController();current=abort;publish({status:'capturing'});let photo:LocalPhoto|undefined;
+  if(disposed||current||resetting||!restored||state.status!=='camera')return;const abort=new AbortController();current=abort;publish({status:'capturing'});let photo:LocalPhoto|undefined;
   try{
    const location=await d.locate(abort.signal);if(abort.signal.aborted)throw Error('Съёмка прервана.');
    photo=await take();if(abort.signal.aborted||disposed){void d.removeLocal(photo.uri);throw Error('Съёмка прервана.');}
@@ -58,7 +58,7 @@ export function createNearbyController(d:Dependencies){
   await send();
  }
  async function confirm(place:number){
-  if(current||!pending||state.status!=='choosing'||!state.attempt?.candidates.some(c=>c.id===place))return;
+  if(current||resetting||!pending||state.status!=='choosing'||!state.attempt?.candidates.some(c=>c.id===place))return;
   pending={...pending,selected:place};publish({...state,status:'confirming',locked:true});
   try{await d.storage.write(pending);await send();}catch(e){failed(e);}
  }
@@ -68,8 +68,9 @@ export function createNearbyController(d:Dependencies){
   else publish({...state,status:'empty',message:'Подойдите ближе к достопримечательности и сделайте новый снимок.'});
  }
  async function reset(){
-  if(disposed||current||!restored||restoring||pending?.selected!==undefined)return false;
-  try{if(pending){await d.cancel(pending.id).catch(error=>{if((error as {status?:number}).status!==404)throw error;});await d.storage.write(null);void d.removeLocal(pending.photo.uri).catch(()=>{});pending=null;}publish({status:'camera'});return true;}catch(e){failed(e);return false;}
+  if(disposed||current||resetting||!restored||restoring||pending?.selected!==undefined)return false;
+  resetting=true;
+  try{if(pending){await d.cancel(pending.id).catch(error=>{if((error as {status?:number}).status!==404)throw error;});await d.storage.write(null);void d.removeLocal(pending.photo.uri).catch(()=>{});pending=null;}publish({status:'camera'});return true;}catch(e){failed(e);return false;}finally{resetting=false;}
  }
  function interrupt(){current?.abort();}
  return {getSnapshot:()=>state,subscribe:(fn:()=>void)=>{listeners.add(fn);return()=>{listeners.delete(fn);};},restore,capture,confirm,reject,reset,retry:()=>pending?send():restore(),interrupt,dispose:()=>{disposed=true;interrupt();listeners.clear();}};
