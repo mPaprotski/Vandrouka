@@ -1,0 +1,4 @@
+{
+  "platforms": ["android"],
+  "android": { "modules": ["by.vandrouka.album.VisitAlbumModule"] }
+}

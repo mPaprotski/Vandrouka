@@ -40,9 +40,9 @@ test('revoked or fully expired sessions become guest without false success',asyn
  const expiredPair=pair();expiredPair.expires_at=new Date(now-2).toISOString();expiredPair.refresh_expires_at=new Date(now-1).toISOString();
  const g=fixture(expiredPair);await g.create().resume();assert.equal(g.record().session,null);assert.equal(g.calls.refresh,0);
 });
-test('offline restore blocks private UI but preserves retry credentials',async()=>{
+test('offline restore exposes only the stored album owner and preserves retry credentials',async()=>{
  const f=fixture(pair());f.api.me=async()=>{throw offline();};const c=f.create();await c.resume();
- assert.equal(c.getSnapshot().status,'error');assert.equal(f.record().session.refresh_token,'a'.repeat(43));
+ assert.equal(c.getSnapshot().status,'error');assert.equal(c.getSnapshot().localOwner,pair().user.id);assert.equal(f.record().session.refresh_token,'a'.repeat(43));
  f.api.me=async()=>pair().user;await c.resume();assert.equal(c.getSnapshot().status,'authenticated');
 });
 test('offline logout survives restart and never restores that account',async()=>{

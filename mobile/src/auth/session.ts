@@ -13,7 +13,7 @@ export type SessionState =
  | {status:'loading'}
  | {status:'guest';message?:string}
  | {status:'authenticated';user:AuthUser}
- | {status:'error';message:string;requestId?:string};
+ | {status:'error';message:string;requestId?:string;localOwner?:number};
 const cancelled = () => new ApiError('cancelled','Действие отменено.');
 const expired = () => new ApiError('http','Сессия завершилась. Войдите снова.',{status:401});
 const unauthorized=(error:unknown)=>error instanceof ApiError&&error.status===401;
@@ -34,7 +34,9 @@ export function createSessionController({api,storage,origin,now=Date.now}:{api:S
  let flushFlight:Promise<void>|undefined;
  const listeners=new Set<()=>void>();
  const publish=(next:SessionState)=>{state=next;listeners.forEach(listener=>listener());};
- const failure=(error:unknown)=>({status:'error' as const,message:error instanceof ApiError||error instanceof StorageError?error.message:'Не удалось восстановить сессию. Повторите попытку.',requestId:error instanceof ApiError?error.requestId:undefined});
+ const failure=(error:unknown)=>({status:'error' as const,
+  ...(session && error instanceof ApiError && ['network','timeout'].includes(error.kind) ? {localOwner:session.user.id} : {}),
+  message:error instanceof ApiError||error instanceof StorageError?error.message:'Не удалось восстановить сессию. Повторите попытку.',requestId:error instanceof ApiError?error.requestId:undefined});
  function persist(expected?:number):Promise<void> {
   // Capture the record now; execute writes in order, including late refresh/logout races.
   const record=JSON.stringify({version:1,origin,session,pending});

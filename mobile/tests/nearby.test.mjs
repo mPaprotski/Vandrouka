@@ -60,3 +60,20 @@ test('double retake shares one cancellation and cannot erase a later capture',as
  await f.flow.restore();await f.flow.capture(async()=>photo);
  const first=f.flow.reset();const second=f.flow.reset();assert.equal(cancelled,1);assert.equal(await second,false);finish();assert.equal(await first,true);assert.equal(f.flow.getSnapshot().status,'camera');
 });
+
+test('a failed local album link is retried using the confirmed capture after restart', async () => {
+ const linked = [];
+ const f = fixture({settle: async (...args) => { linked.push(args); if (linked.length === 1) throw Error('disk busy'); }});
+ await f.flow.restore();
+ await f.flow.capture(async () => photo);
+ await f.flow.confirm(1);
+ assert.equal(f.flow.getSnapshot().status, 'error');
+ assert.ok(f.stats().saved);
+ const restarted = createNearbyController(f.d);
+ await restarted.restore();
+ assert.equal(restarted.getSnapshot().status, 'confirmed');
+ assert.equal(f.stats().confirms, 1);
+ assert.equal(linked[1][0], photo.uri);
+ assert.equal(linked[1][2], 'Near');
+ assert.equal(f.stats().saved, null);
+});

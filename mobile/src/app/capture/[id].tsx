@@ -1,3 +1,4 @@
+import {album, albumScope} from '../../album/device';
 import * as Crypto from 'expo-crypto';
 import { getApiBaseUrl } from '../../config/api';
 import { secureAttemptStorage } from '../../visits/attemptStorage';
@@ -15,13 +16,17 @@ import { AppButton } from '../../components/ui/AppButton';
 import { ErrorState, LoadingState } from '../../components/ui/ContentState';
 import { colors } from '../../components/ui/theme';
 import { useApiResource } from '../../hooks/useApiResource';
-import { locateForPhoto, removeLocalPhoto, takeLocalPhoto } from '../../visits/native';
+import { locateForPhoto, removeLocalPhoto, takeVisitPhoto } from '../../visits/native';
 import { choosePictureSize, createPhotoController } from '../../visits/photo';
 
-function PhotoDraft({placeId,owner,session,walkId}:{placeId:number;owner:number;session:SessionController;walkId?:string}){
+function PhotoDraft({placeId,placeName,owner,session,walkId}:{placeId:number;placeName:string;owner:number;session:SessionController;walkId?:string}){
  const [flow]=useState(()=>createPhotoController({
   locate:locateForPhoto,
-  upload:(photo,signal)=>session.withAccess(token=>api.uploadPhoto(placeId,photo,token,{signal}),owner),
+  upload:async(photo,signal)=>{
+   const uploaded=await session.withAccess(token=>api.uploadPhoto(placeId,photo,token,{signal}),owner);
+   await album?.link(albumScope(owner),photo.uri,uploaded.id,placeName);
+   return uploaded;
+  },
   removeRemote:id=>session.withAccess(token=>api.discardPhoto(id,token),owner),
   removeLocal:removeLocalPhoto,
   confirmation:{
@@ -99,7 +104,7 @@ function PhotoDraft({placeId,owner,session,walkId}:{placeId:number;owner:number;
   {state.status==='storage_error'&&<ErrorState message={state.message??'Защищённое хранилище недоступно.'} onRetry={()=>void flow.restore()} />}
   {!permission&&state.status==='camera'&&<LoadingState message="Проверяем доступ к камере…" />}
   {permission&&!permission.granted&&state.status==='camera'&&<>
-   <Text style={sectionStyles.note}>Разрешите камеру, чтобы сфотографировать место. Снимок не сохраняется в галерею.</Text>
+   <Text style={sectionStyles.note}>Разрешите камеру, чтобы сфотографировать место. На Android снимок также появится в Pictures/Vandrouka.</Text>
    {permission.canAskAgain?<AppButton title="Разрешить камеру" loading={asking} onPress={()=>void grant()} />:<AppButton title="Открыть настройки камеры" onPress={()=>void Linking.openSettings().catch(()=>setCameraError('Не удалось открыть настройки. Откройте их вручную.'))} />}
   </>}
   {showCamera&&<CameraView key={cameraKey} ref={camera} style={styles.image} facing="back" mode="picture" pictureSize={size} onCameraReady={()=>void cameraReady()} onMountError={()=>{setReady(false);setCameraError('Камера недоступна. Закройте другие приложения с камерой и попробуйте снова.');}} />}
@@ -108,7 +113,7 @@ function PhotoDraft({placeId,owner,session,walkId}:{placeId:number;owner:number;
   {!active&&<Text style={sectionStyles.note}>Вернитесь в приложение, чтобы продолжить.</Text>}
   {cameraError&&<ErrorState message={cameraError} onRetry={()=>{setCameraError(undefined);flow.retake();setReady(false);setCameraKey(v=>v+1);}} />}
   {state.message&&state.status!=='storage_error'&&<View accessibilityLiveRegion="polite"><Text style={state.status==='confirmed'?sectionStyles.note:styles.error}>{state.message}</Text>{state.requestId&&<Text style={sectionStyles.note}>Код обращения: {state.requestId}</Text>}</View>}
-  {permission?.granted&&state.status==='camera'&&<AppButton title="Сделать снимок" disabled={!ready||!active||!focused} onPress={()=>void flow.capture(async()=>{if(!camera.current)throw new Error('camera unavailable');return takeLocalPhoto(camera.current);})} />}
+  {permission?.granted&&state.status==='camera'&&<AppButton title="Сделать снимок" disabled={!ready||!active||!focused} onPress={()=>void flow.capture(async()=>{if(!camera.current)throw new Error('camera unavailable');return takeVisitPhoto(camera.current,owner,placeName);})} />}
   {state.status==='capturing'&&<LoadingState message="Делаем снимок…" />}
   {state.status==='preview'&&<AppButton title="Загрузить фото" disabled={!active||!focused} onPress={()=>void flow.upload()} />}
   {state.status==='locating'&&<LoadingState message="Получаем свежую геопозицию с точностью до 30 м…" />}
@@ -140,7 +145,7 @@ export default function CaptureScreen(){
   {session.status==='error'&&<ErrorState message={session.message} requestId={session.requestId} onRetry={()=>void controller.resume()} />}
   {session.status==='guest'&&<><Text style={sectionStyles.note}>Войдите, чтобы сохранить личное фото места.</Text><AppButton title="Войти или зарегистрироваться" onPress={()=>router.push({pathname:'/auth',params:{placeId:id}})} /></>}
   {Platform.OS==='web'&&<Text style={sectionStyles.note}>Съёмка доступна в Expo Go на телефоне.</Text>}
-  {Platform.OS!=='web'&&session.status==='authenticated'&&place&&<PhotoDraft key={`${session.user.id}:${place.id}:${walkId??''}`} placeId={place.id} owner={session.user.id} session={controller} walkId={typeof walkId==='string'&&/^[a-f0-9-]{36}$/i.test(walkId)?walkId:undefined} />}
+  {Platform.OS!=='web'&&session.status==='authenticated'&&place&&<PhotoDraft key={`${session.user.id}:${place.id}:${walkId??''}`} placeId={place.id} placeName={place.name} owner={session.user.id} session={controller} walkId={typeof walkId==='string'&&/^[a-f0-9-]{36}$/i.test(walkId)?walkId:undefined} />}
   {walkId&&<AppButton title="Вернуться к прогулке" onPress={()=>router.navigate('/walks/active')}/>}
  </SectionScreen>;
 }

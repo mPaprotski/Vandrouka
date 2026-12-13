@@ -33,3 +33,16 @@ test('private image conversion supports cancellation without persisting any file
  const abort=new AbortController();const pending=privatePhotoDataUri(new Blob(['x']),abort.signal,make);abort.abort();await assert.rejects(pending,e=>e.kind==='cancelled');assert.equal(reader.aborted,true);assert.equal(reader.onload,null);
  const ready=privatePhotoDataUri(new Blob(['x']),new AbortController().signal,make);reader.result='data:image/jpeg;base64,eA==';reader.onload();assert.equal(await ready,reader.result);
 });
+
+test('private photos can finish downloading after the ordinary API deadline', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const image = new Blob(['slow photo'], { type: 'image/jpeg' });
+  const client = createApiClient({
+    baseUrl: 'http://api.test',
+    fetcher: () => new Promise(resolve => setTimeout(() => resolve(new Response(image)), 15000)),
+  });
+
+  const pending = client.getPrivatePhoto('00000000-0000-4000-8000-000000000001', 'A'.repeat(43));
+  t.mock.timers.tick(15000);
+  assert.equal(await (await pending).text(), 'slow photo');
+});

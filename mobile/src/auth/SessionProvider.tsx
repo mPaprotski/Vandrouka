@@ -1,3 +1,4 @@
+import { resumeAlbumExports } from '../album/device';
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import { AppState } from 'react-native';
@@ -10,6 +11,15 @@ import { secureSessionStorage } from './storage';
 const Context=createContext<SessionController|null>(null);
 export function SessionProvider({children}:{children:ReactNode}){
  const [controller]=useState(()=>createSessionController({api,storage:secureSessionStorage,origin:getApiBaseUrl()}));
+ const session=useSyncExternalStore(controller.subscribe,controller.getSnapshot,controller.getSnapshot);
+ const albumOwner=session.status==='authenticated'?session.user.id:session.status==='error'?session.localOwner:undefined;
+ useEffect(()=>{
+  if(!albumOwner)return;
+  const resume=()=>{void resumeAlbumExports(albumOwner).catch(()=>{});};
+  resume();
+  const listener=AppState.addEventListener('change',state=>{if(state==='active')resume();});
+  return()=>listener.remove();
+ },[albumOwner]);
  useEffect(()=>{
   void controller.resume();
   const listener=AppState.addEventListener('change',state=>{if(state==='active')void controller.resume();});

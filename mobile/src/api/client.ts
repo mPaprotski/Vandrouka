@@ -194,7 +194,7 @@ export type ApiRequest = <T>(path: string, decode: (value: unknown, status: numb
 export function createApiClient(options: { baseUrl?: string; fetcher?: typeof fetch; timeoutMs?: number } = {}) {
   async function request<T>(path: string, decode: (value: unknown, status:number) => T, requestOptions: RequestOptions = {}, transport: TransportOptions = {}): Promise<T> {
     const base = options.baseUrl === undefined ? getApiBaseUrl() : parseApiBaseUrl(options.baseUrl);
-    const timeoutMs = requestOptions.timeoutMs ?? options.timeoutMs ?? 10000;
+    const timeoutMs = requestOptions.timeoutMs ?? options.timeoutMs ?? (transport.binary ? 60000 : 10000);
     if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) throw new ApiError('invalid_request', 'Некорректное время ожидания запроса.');
     const controller = new AbortController();
     let timedOut = false;
