@@ -1,3 +1,4 @@
+import {album, albumScope} from '../album/device';
 import {PlacesMap} from '../components/PlacesMap';
 import {getMapboxToken} from '../map/document';
 import {useForegroundLocation} from '../hooks/useForegroundLocation';
@@ -16,7 +17,7 @@ import {LoadingState} from '../components/ui/ContentState';
 import {colors} from '../components/ui/theme';
 import {getApiBaseUrl} from '../config/api';
 import {secureCaptureStorage} from '../visits/attemptStorage';
-import {locateForPhoto,removeLocalPhoto,takeLocalPhoto} from '../visits/native';
+import {locateForPhoto,removeLocalPhoto,takeVisitPhoto} from '../visits/native';
 import {choosePictureSize} from '../visits/photo';
 import {candidateStage,createNearbyController} from '../visits/nearby';
 
@@ -28,6 +29,7 @@ function NearbyCamera({owner,session}:{owner:number;session:SessionController}){
   get:(id,signal)=>session.withAccess(token=>api.getCapture(id,token,{signal}),owner),
   upload:(id,photo,signal)=>session.withAccess(token=>api.uploadCapture(id,{...photo,file:photoFile(photo.uri)},token,{signal}),owner),
   confirm:(id,place,signal)=>session.withAccess(token=>api.confirmCapture(id,place,token,{signal}),owner),
+  settle:async(uri,result,name)=>{await album?.link(albumScope(owner),uri,result.visit.photo_id,name);},
   cancel:id=>session.withAccess(token=>api.cancelCapture(id,token),owner),removeLocal:removeLocalPhoto,
  }));
  const state=useSyncExternalStore(flow.subscribe,flow.getSnapshot,flow.getSnapshot);
@@ -55,7 +57,7 @@ function NearbyCamera({owner,session}:{owner:number;session:SessionController}){
    <View style={styles.handle}/>
    <ScrollView contentContainerStyle={styles.content}>
     {(error||state.message)&&<Text accessibilityRole="alert" style={styles.note}>{error??state.message}</Text>}
-    {state.status==='camera'&&<><Text style={styles.note}>После снимка фото отправится автоматически. Точность GPS — до 30 м.</Text><AppButton title="Сделать снимок" disabled={!permission?.granted||!ready||!active||!focused} onPress={()=>void flow.capture(async()=>{if(!camera.current)throw Error('Камера недоступна.');return takeLocalPhoto(camera.current);})}/></>}
+    {state.status==='camera'&&<><Text style={styles.note}>Снимок сохранится на устройстве и в Pictures/Vandrouka. Отправка начнётся автоматически. Точность GPS — до 30 м.</Text><AppButton title="Сделать снимок" disabled={!permission?.granted||!ready||!active||!focused} onPress={()=>void flow.capture(async()=>{if(!camera.current)throw Error('Камера недоступна.');return takeVisitPhoto(camera.current,owner);})}/></>}
     {busy&&<LoadingState message={state.status==='capturing'?'Получаем GPS и делаем снимок…':state.status==='confirming'?'Сохраняем посещение…':state.status==='restoring'?'Проверяем незавершённую съёмку…':'Отправляем фото и ищем места…'}/>}
     {state.status==='choosing'&&<>
      <Text accessibilityRole="header" style={styles.title}>{stage.expanded?'Посмотрим чуть дальше':'Что вы сфотографировали?'}</Text>

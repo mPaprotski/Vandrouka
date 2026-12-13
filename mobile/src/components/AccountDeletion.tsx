@@ -1,3 +1,4 @@
+import {album,albumScope} from '../album/device';
 import {clearQuestDrafts} from '../quests/draftStorage';
 import {clearWalks} from '../walks/storage';
 import {clearAccountAttempts} from '../visits/attemptStorage';
@@ -23,7 +24,7 @@ export function AccountDeletion({owner,session}:{owner:number;session:SessionCon
   finally{pending.current=false;setBusy(false);}
  }
  return <View style={{gap:12}}>{!open?<AppButton title="Удалить аккаунт" variant="secondary" onPress={()=>setOpen(true)}/>:<>
-  <Text style={{color:colors.error}}>Будут удалены аккаунт, все посещения, фото и XP. Все сессии будут завершены. Отменить удаление нельзя.</Text>
+  <Text style={{color:colors.error}}>Будут удалены аккаунт, все посещения, фото и XP. Копии в галерее телефона останутся. Все сессии будут завершены. Отменить удаление нельзя.</Text>
   <Text style={{color:colors.secondary}}>Введите текущий пароль для окончательного удаления.</Text>
   <PasswordInput label="Текущий пароль для удаления аккаунта" value={password} onChangeText={setPassword} editable={!busy}/>
   {error?<Text accessibilityRole="alert" style={{color:colors.error}}>{error}</Text>:null}
@@ -36,7 +37,7 @@ export async function cleanupDeletedAccount(owner:number,session:SessionControll
    let notice='Аккаунт удалён.';
    try{
     const origin=getApiBaseUrl();
-    const cleanups=await Promise.allSettled([clearAccountAttempts(origin,owner,placeIds),clearQuestDrafts(origin,owner),clearWalks(origin,owner)]);
+    const cleanups=await Promise.allSettled([album?.clear(albumScope(owner)),clearAccountAttempts(origin,owner,placeIds),clearQuestDrafts(origin,owner),clearWalks(origin,owner)]);
     if(cleanups.some(result=>result.status==='rejected'))throw new Error('Local cleanup incomplete');
    }
    catch{notice='Аккаунт удалён. Не удалось полностью очистить защищённые локальные записи; локальная очистка требует повторной проверки.';}

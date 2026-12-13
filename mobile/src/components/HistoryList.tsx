@@ -12,7 +12,7 @@ import {AppButton} from './ui/AppButton';
 import {EmptyState,ErrorState,LoadingState} from './ui/ContentState';
 import {colors} from './ui/theme';
 
-export function HistoryList({owner,session}:{owner:number;session:SessionController}){
+export function HistoryList({owner,session,onAlbum}:{owner:number;session:SessionController;onAlbum?:()=>void}){
  const [controller]=useState(()=>createHistoryController((cursor,signal)=>session.withAccess(token=>api.listHistory(token,cursor,{signal}),owner)));
  const state=useSyncExternalStore(controller.subscribe,controller.getSnapshot,controller.getSnapshot);
  const [selected,setSelected]=useState<number|null>(null);
@@ -27,11 +27,11 @@ export function HistoryList({owner,session}:{owner:number;session:SessionControl
  return <SafeAreaView edges={['left','right']} style={styles.screen}><FlatList
   data={state.items} keyExtractor={item=>String(item.id)} contentContainerStyle={styles.list}
   initialNumToRender={6} maxToRenderPerBatch={6} windowSize={5}
-  ListHeaderComponent={<View style={styles.header}><Text style={styles.title}>Ваши открытия</Text><Text style={styles.note}>Подтверждённые посещения и воспоминания о прогулках.</Text><AppButton title="Обновить историю" variant="secondary" onPress={()=>{setSelected(null);void controller.refresh();}}/></View>}
+  ListHeaderComponent={<View style={styles.header}><Text style={styles.title}>Ваши открытия</Text><Text style={styles.note}>Подтверждённые посещения и воспоминания о прогулках.</Text>{onAlbum&&<AppButton title="Снимки на устройстве" onPress={onAlbum}/>}<AppButton title="Обновить историю" variant="secondary" onPress={()=>{setSelected(null);void controller.refresh();}}/></View>}
   ListEmptyComponent={(state.status==='loading'||state.status==='idle')?<LoadingState message="Загружаем посещения…"/>:state.status==='error'?<ErrorState message={state.message} requestId={state.requestId} onRetry={()=>void controller.refresh()}/>:<EmptyState title="Пока нет открытий" description="Посетите место и подтвердите посещение с фотографией." action={<AppButton title="Исследовать город" onPress={()=>router.navigate('/explore')}/>}/>}
   renderItem={({item})=><View style={styles.card}><Text style={styles.name}>{item.place_name}</Text><Text style={styles.note}>{historyDate(item.confirmed_at,item.timezone)}</Text><Text style={styles.xp}>{item.xp_awarded?`+${item.xp_awarded} XP`:'Повторное посещение · 0 XP'}</Text>
    {item.place_active?<AppButton title="О месте" variant="secondary" onPress={()=>router.push({pathname:'/places/[id]',params:{id:item.place_id}})}/>:<Text style={styles.note}>Место больше недоступно в каталоге.</Text>}
-   {item.photo_id?<><AppButton title={selected===item.id?'Скрыть фото':'Показать фото'} variant="secondary" onPress={()=>setSelected(selected===item.id?null:item.id)}/>{selected===item.id?<PrivatePhoto key={`${owner}:${item.photo_id}`} id={item.photo_id} style={styles.photo} owner={owner} session={session}/>:null}</>:<Text style={styles.note}>Фото удалено</Text>}
+   {item.photo_id?<><AppButton title={selected===item.id?'Скрыть фото':'Показать фото'} variant="secondary" onPress={()=>setSelected(selected===item.id?null:item.id)}/>{selected===item.id?<PrivatePhoto key={`${owner}:${item.photo_id}`} id={item.photo_id} archiveLabel={item.place_name} style={styles.photo} owner={owner} session={session}/>:null}</>:<Text style={styles.note}>Фото удалено</Text>}
    <VisitDeletion id={item.id} photo={item.photo_id} owner={owner} session={session} onRemoved={()=>{setSelected(null);void controller.refresh();}}/>
   </View>}
   ListFooterComponent={state.next?<View style={styles.header}>{state.moreError?<Text accessibilityRole="alert" style={styles.note}>{state.moreError}</Text>:null}<AppButton title="Загрузить ещё" loading={state.loadingMore} onPress={()=>void controller.more()}/></View>:undefined}
