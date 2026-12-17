@@ -1,8 +1,9 @@
 import { useCallback, useState } from 'react';
-import { FlatList, Image, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Image, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
 import { album, albumScope, exportPhoto, type DevicePhoto } from '../album/device';
+import { Text } from './ui/ThemedText';
 import { AppButton } from './ui/AppButton';
 import { useTheme } from './ui/theme';
 
@@ -36,14 +37,14 @@ export function DeviceAlbum({owner, onBack}: {owner: number; onBack?: () => void
     ListHeaderComponent={<View style={styles.list}>
       <Text style={styles.title}>Снимки на устройстве</Text>
       {onBack && <AppButton title="История посещений" variant="secondary" onPress={onBack}/>}
-      {error ? <Text accessibilityRole="alert">{error}</Text> : null}
+      {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}
     </View>}
-    ListEmptyComponent={<Text>{loaded ? 'На устройстве пока нет сохранённых снимков.' : 'Открываем снимки…'}</Text>}
+    ListEmptyComponent={<Text style={styles.meta}>{loaded ? 'На устройстве пока нет сохранённых снимков.' : 'Открываем снимки…'}</Text>}
     renderItem={({item}) => <View style={styles.card}>
       <Text style={styles.name}>{item.name || 'Фото прогулки'}</Text>
-      <Text>{new Date(item.created).toLocaleString('ru-RU')}</Text>
+      <Text style={styles.meta}>{new Date(item.created).toLocaleString('ru-RU')}</Text>
       <Image accessibilityLabel={item.name || 'Фото прогулки'} source={{uri:item.uri}} resizeMode="contain" style={styles.photo}/>
-      {item.exported ? <Text>Сохранено в Pictures/Vandrouka</Text> :
+      {item.exported ? <Text style={styles.success}>Сохранено в Pictures/Vandrouka</Text> :
         <AppButton title="Сохранить в Pictures/Vandrouka" onPress={() => void publish(item.uri)}/>}
     </View>}
   /></SafeAreaView>;
@@ -51,6 +52,7 @@ export function DeviceAlbum({owner, onBack}: {owner: number; onBack?: () => void
 function useStyles(){const {colors}=useTheme();return StyleSheet.create({
   screen: {flex:1, backgroundColor:colors.background}, list: {padding:16, gap:12},
   title: {fontSize:26, fontWeight:'700'}, name: {fontSize:19, fontWeight:'600'},
-  card: {padding:16, gap:8, borderRadius:16, backgroundColor:colors.surface}, photo:{width:'100%', height:280},
+  meta:{color:colors.secondary}, error:{color:colors.error}, success:{color:colors.success},
+  card: {borderWidth:1,borderColor:colors.border,padding:16, gap:8, borderRadius:16, backgroundColor:colors.surface}, photo:{width:'100%', aspectRatio:1,borderRadius:12,backgroundColor:colors.tinted},
 });
 }

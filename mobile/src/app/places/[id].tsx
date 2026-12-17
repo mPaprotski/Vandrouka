@@ -1,10 +1,13 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { View, useWindowDimensions } from 'react-native';
+import { Alert, Linking, ScrollView, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { api } from '../../api/client';
 import { useSession } from '../../auth/SessionProvider';
 import type { SessionController } from '../../auth/session';
+import details from '../../places/details.json';
+import { safeSourceUrl } from '../../places/presentation';
+import { jobs } from '../../sync/sender';
 import { DetailSheet } from '../../components/DetailSheet';
 import { PlaceInformation } from '../../components/PlaceInformation';
 import { PlaceOverview } from '../../components/PlaceOverview';
@@ -34,22 +37,50 @@ function OwnedPlace({ id, owner, session }: { id: string; owner: number | null; 
   const { state, retry } = useCachedResource(null,'details:'+id,load);
   const visits = useVisitedPlaces(owner, session);
   const photoId = visits.state.status === 'ready' ? visits.state.photos.get(Number(id)) : undefined;
+  const [pending, setPending] = useState(false);
+  useFocusEffect(useCallback(() => {
+    if (owner === null) return;
+    let active = true;
+    void jobs(owner).then(rows => {
+      if (active) setPending(rows.some(row => {
+        const item = JSON.parse(row.payload);
+        return item.place === Number(id) && !!item.photo?.uri;
+      }));
+    }).catch(() => { if (active) setPending(false); });
+    return () => { active = false; };
+  }, [owner, id]));
+  const opened = pending || !!photoId || (visits.state.status === 'ready' && visits.state.ids.has(Number(id)));
+  const place = state.status === 'success' ? state.data.place : undefined;
+  const entry = place ? (details as Record<string, {story:string; website:string}>)[place.city + '/' + place.slug] : undefined;
+  const website = entry?.website ? safeSourceUrl(entry.website) : null;
   return <SafeAreaView edges={['left', 'right', 'bottom']} style={{ flex: 1, backgroundColor: colors.background }}>
-    <View style={{ flex: 1, padding: height < 400 ? 6 : 12, width: '100%', maxWidth: 640, alignSelf: 'center', justifyContent: 'space-between' }}>
+    <ScrollView contentContainerStyle={{ flexGrow: 1, padding: height < 400 ? 6 : 12, width: '100%', maxWidth: 640, alignSelf: 'center', gap: 12 }}>
       {state.status === 'loading' && <LoadingState message="Загружаем место…" />}
       {state.status === 'error' && <ErrorState message={state.message} requestId={state.requestId} onRetry={retry} />}
       {state.status === 'success' && <>
-        <PlaceOverview fill style={{ maxHeight: 350 }} place={state.data.place} details={state.data.place} timezone={state.data.city?.timezone}
+        <PlaceOverview fill place={state.data.place} details={state.data.place} timezone={state.data.city?.timezone}
           photo={owner !== null && photoId ? { id: photoId, owner, session } : undefined}
-          status={visits.state.status === 'ready' && visits.state.ids.has(Number(id)) ? '✓ Посещено' : undefined}
+          status={opened ? '✓ ПОСЕЩЕНО' : undefined}
           />
-        <View style={{paddingTop: 12}}><View style={{ flexDirection: 'row', gap: 8 }}><View style={{ flex: 1 }}><AppButton title={photoId ? "Переснять фото" : "Сделать фото"} onPress={() => router.push({ pathname: '/capture/[id]', params: { id } })} /></View><View style={{ flex: 1 }}><AppButton title="Подробнее" variant="secondary" onPress={() => setMore(true)} /></View></View></View>
+        {opened ? (
+          <Text selectable style={{ fontSize: 16, lineHeight: 24 }}>
+            {entry?.story || 'Подробная информация пока не добавлена.'}
+          </Text>
+        ) : (
+          <Text style={{ color: colors.secondary, fontSize: 16, lineHeight: 24 }}>
+            {visits.state.status === 'loading' ? 'Проверяем посещения…' : 'Для подробной информации откройте место'}
+          </Text>
+        )}
+        <AppButton title={opened ? "Переснять фото" : "Сделать фото"}
+          onPress={() => router.push({ pathname: '/capture/[id]', params: { id } })} />
+        {website && <AppButton title="Сайт достопримечательности ↗" variant="secondary"
+          onPress={() => { void Linking.openURL(website).catch(() => Alert.alert('Не удалось открыть сайт')); }} />}
+        <AppButton title="Адрес и условия посещения" variant="secondary" onPress={() => setMore(true)} />
         <DetailSheet visible={more} onClose={() => setMore(false)}>
           <Text style={{ fontSize: 20, fontWeight: '700' }}>{state.data.place.name}</Text>
-          <Text style={{ fontSize: 14, lineHeight: 20 }}>{state.data.place.summary}</Text>
           <PlaceInformation place={state.data.place} city={state.data.city} />
         </DetailSheet>
       </>}
-    </View>
+    </ScrollView>
   </SafeAreaView>;
 }

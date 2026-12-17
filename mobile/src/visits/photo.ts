@@ -3,6 +3,11 @@ import type { LocalPhoto, UploadedPhoto, VisitOutcome, VisitInput } from '../api
 import type { Attempt,AttemptStorage } from './attempt.ts';
 import type { PositionFix } from '../location/locate.ts';
 
+export function squareCrop(width:number,height:number) {
+ const side=Math.min(width,height);
+ return {originX:Math.floor((width-side)/2),originY:Math.floor((height-side)/2),width:side,height:side};
+}
+
 /** Keep captures below backend pixel limits before encoding/upload. */
 export function choosePictureSize(sizes: string[]): string | undefined {
  return sizes.map(size=>({size,parts:size.split('x').map(Number)}))

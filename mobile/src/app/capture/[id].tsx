@@ -12,7 +12,7 @@ import { secureAttemptStorage } from '../../visits/attemptStorage';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, Linking, Platform, StyleSheet, View, ScrollView } from 'react-native';
+import { AppState, Linking, Platform, StyleSheet, View, ScrollView, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {readSnapshot} from '../../storage/database';
 import { api, type Place } from '../../api/client';
@@ -111,13 +111,15 @@ const sectionStyles = useSectionStyles();
   if(asking)return;setAsking(true);setCameraError(undefined);
   try{await requestPermission();}catch{setCameraError('Не удалось запросить доступ к камере. Попробуйте ещё раз.');}finally{setAsking(false);}
  };
+ const {width,height}=useWindowDimensions();
+ const side=Math.min(width,Math.max(160,height-290));
  return <View style={styles.content}>
   {!permission&&<LoadingState message="Проверяем доступ к камере…" />}
   {permission&&!permission.granted&&<>
    <Text style={sectionStyles.note}>Разрешите камеру, чтобы сфотографировать место. Снимок не сохраняется в галерею.</Text>
    {permission.canAskAgain?<AppButton title="Разрешить камеру" loading={asking} onPress={()=>void grant()} />:<AppButton title="Открыть настройки камеры" onPress={()=>void Linking.openSettings().catch(()=>setCameraError('Не удалось открыть настройки. Откройте их вручную.'))} />}
   </>}
-  {showCamera&&<CameraView key={cameraKey} ref={camera} style={styles.image} facing="back" mode="picture" pictureSize={size} onCameraReady={()=>void cameraReady()} onMountError={()=>{setReady(false);setCameraError('Камера недоступна. Закройте другие приложения с камерой и попробуйте снова.');}} />}
+  {showCamera&&<CameraView key={cameraKey} ref={camera} style={[styles.image,{width:side}]} facing="back" mode="picture" pictureSize={size} onCameraReady={()=>void cameraReady()} onMountError={()=>{setReady(false);setCameraError('Камера недоступна. Закройте другие приложения с камерой и попробуйте снова.');}} />}
   <View style={styles.actions}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{gap: 8}}>
   {!active&&<Text style={sectionStyles.note}>Вернитесь в приложение, чтобы продолжить.</Text>}
   {cameraError&&<ErrorState message={cameraError} onRetry={()=>{setCameraError(undefined);setReady(false);setCameraKey(v=>v+1);}} />}
@@ -154,4 +156,4 @@ const sectionStyles = useSectionStyles();
   {walkId&&<AppButton title="Вернуться к прогулке" onPress={()=>router.navigate('/walks/active')}/>}
  </SectionScreen>;
 }
-function useStyles() { const { colors } = useTheme(); return StyleSheet.create({content:{flex:1, backgroundColor:colors.background},actions:{position:'absolute',bottom:12,left:12,right:12,maxHeight:'52%',padding:12,borderRadius:12,backgroundColor:colors.surface},image:{position:'absolute',top:0,bottom:0,left:0,right:0,width:'100%',height:'100%',backgroundColor:'#17231e'},error:{color:colors.error,fontSize:16,lineHeight:24},success:{color:colors.primary,fontSize:22,fontWeight:'700'}}); }
+function useStyles() { const { colors } = useTheme(); return StyleSheet.create({content:{flex:1, backgroundColor:colors.background},actions:{flex:1,margin:12,padding:12,borderRadius:12,backgroundColor:colors.surface},image:{aspectRatio:1,alignSelf:'center',maxWidth:'100%',marginTop:8,backgroundColor:'#17231e'},error:{color:colors.error,fontSize:16,lineHeight:24},success:{color:colors.primary,fontSize:22,fontWeight:'700'}}); }
