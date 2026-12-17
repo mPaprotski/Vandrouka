@@ -1,7 +1,9 @@
+import { useTheme } from '../components/ui/theme';
+import { Text } from '../components/ui/ThemedText';
 import { AppButton } from '../components/ui/AppButton';
 import { Link } from 'expo-router';
 import { useState } from 'react';
-import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 const steps = [
@@ -11,6 +13,7 @@ const steps = [
 ];
 
 export default function WelcomeScreen() {
+  const styles = useStyles();
   const [showSteps, setShowSteps] = useState(false);
 
   return (
@@ -63,28 +66,28 @@ export default function WelcomeScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#F7F4EC' },
-  content: { flexGrow: 1, paddingHorizontal: 26, paddingTop: 16, paddingBottom: 24, maxWidth: 560, width: '100%', alignSelf: 'center' },
+function useStyles() { const { colors } = useTheme(); return StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.background },
+  content: { flexGrow: 1, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 24, maxWidth: 560, width: '100%', alignSelf: 'center' },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  brand: { color: '#173F34', fontSize: 27, fontWeight: '700', letterSpacing: -1 },
-  city: { color: '#456457', fontSize: 10, letterSpacing: 2, borderWidth: 1, borderColor: '#CED8CB', borderRadius: 18, paddingHorizontal: 13, paddingVertical: 8 },
-  illustration: { height: 240, alignItems: 'center', justifyContent: 'center', marginTop: 12, marginBottom: 20 },
-  orbit: { width: 184, height: 184, borderRadius: 92, borderWidth: 1, borderColor: '#D5DCCF', transform: [{ scaleX: 1.25 }, { rotate: '-24deg' }] },
-  orbitSmall: { position: 'absolute', width: 126, height: 126, borderRadius: 63, borderWidth: 1, borderStyle: 'dashed', borderColor: '#A5B8A7' },
-  marker: { position: 'absolute', width: 66, height: 78, backgroundColor: '#173F34', borderRadius: 30, borderBottomRightRadius: 4, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: '-8deg' }] },
-  markerText: { color: '#F7F4EC', fontSize: 36, fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif' },
-  smallMarker: { position: 'absolute', width: 18, height: 18, borderRadius: 9, backgroundColor: '#CC8245', top: 49, right: 59, borderWidth: 4, borderColor: '#F7F4EC' },
-  illustrationCaption: { position: 'absolute', bottom: 0, color: '#66786B', fontSize: 9, letterSpacing: 1.7 },
-  eyebrow: { color: '#8A633F', fontSize: 10, letterSpacing: 1.6, marginBottom: 14 },
-  title: { color: '#173F34', fontSize: 39, lineHeight: 45, letterSpacing: -1.3, fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif' },
-  description: { color: '#627066', fontSize: 16, lineHeight: 25, marginTop: 18, marginBottom: 28 },
-  startLink: { color: '#173F34', fontSize: 18, fontWeight: '700', paddingVertical: 18, marginBottom: 12 },
+  brand: { color: colors.primary, fontSize: 24, fontWeight: '700', letterSpacing: -1 },
+  city: { color: colors.secondary, fontSize: 10, letterSpacing: 2, borderWidth: 1, borderColor: colors.border, borderRadius: 18, paddingHorizontal: 13, paddingVertical: 8 },
+  illustration: { height: 150, alignItems: 'center', justifyContent: 'center', marginTop: 12, marginBottom: 20 },
+  orbit: { width: 120, height: 120, borderRadius: 60, borderWidth: 1, borderColor: colors.border, transform: [{ scaleX: 1.25 }, { rotate: '-24deg' }] },
+  orbitSmall: { position: 'absolute', width: 88, height: 88, borderRadius: 44, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.border },
+  marker: { position: 'absolute', width: 66, height: 78, backgroundColor: colors.action, borderRadius: 30, borderBottomRightRadius: 4, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: '-8deg' }] },
+  markerText: { color: colors.onAction, fontSize: 36, fontFamily: 'PTSerif_700Bold' },
+  smallMarker: { position: 'absolute', width: 18, height: 18, borderRadius: 9, backgroundColor: colors.accent, top: 49, right: 59, borderWidth: 4, borderColor: colors.background },
+  illustrationCaption: { position: 'absolute', bottom: 0, color: colors.secondary, fontSize: 9, letterSpacing: 1.7 },
+  eyebrow: { color: colors.accent, fontSize: 10, letterSpacing: 1.6, marginBottom: 14 },
+  title: { color: colors.primary, fontSize: 32, lineHeight: 40, fontFamily: 'PTSerif_700Bold' },
+  description: { color: colors.secondary, fontSize: 14, lineHeight: 20, marginTop: 12, marginBottom: 16 },
+  startLink: { color: colors.primary, fontSize: 18, fontWeight: '700', paddingVertical: 18, marginBottom: 12 },
   steps: { gap: 20, marginTop: 26 },
   step: { flexDirection: 'row', gap: 14 },
-  stepNumber: { color: '#9A744F', fontSize: 12, paddingTop: 3 },
+  stepNumber: { color: colors.accent, fontSize: 12, paddingTop: 3 },
   stepCopy: { flex: 1 },
-  stepTitle: { color: '#173F34', fontWeight: '600', fontSize: 15, marginBottom: 4 },
-  stepDescription: { color: '#627066', fontSize: 14, lineHeight: 21 },
-  footer: { color: '#7C867B', textAlign: 'center', fontSize: 11, marginTop: 26 },
-});
+  stepTitle: { color: colors.primary, fontWeight: '600', fontSize: 15, marginBottom: 4 },
+  stepDescription: { color: colors.secondary, fontSize: 14, lineHeight: 21 },
+  footer: { color: colors.secondary, textAlign: 'center', fontSize: 11, marginTop: 26 },
+}); }

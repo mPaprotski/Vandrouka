@@ -26,9 +26,10 @@ type Location struct {
 	ObservedAt time.Time `json:"observed_at"`
 }
 type Input struct {
-	PhotoID  string   `json:"photo_id"`
-	Location Location `json:"location"`
-	WalkID   string   `json:"walk_id,omitempty"`
+	CapturedAt *time.Time `json:"captured_at,omitempty"`
+	PhotoID    string     `json:"photo_id"`
+	Location   Location   `json:"location"`
+	WalkID     string     `json:"walk_id,omitempty"`
 }
 type Result struct {
 	Visit     Visit `json:"visit"`

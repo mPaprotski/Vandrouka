@@ -57,9 +57,10 @@ func validToken(s string) bool {
 }
 
 type Attempt struct {
-	ID         string    `json:"attempt_id"`
-	BrowserURL string    `json:"browser_url"`
-	ExpiresAt  time.Time `json:"expires_at"`
+	GoogleClientID string    `json:"google_client_id,omitempty"`
+	ID             string    `json:"attempt_id"`
+	BrowserURL     string    `json:"browser_url"`
+	ExpiresAt      time.Time `json:"expires_at"`
 }
 
 func (s *Service) Start(ctx context.Context, name, challenge string) (Attempt, error) {
@@ -75,6 +76,9 @@ func (s *Service) Start(ctx context.Context, name, challenge string) (Attempt, e
 	}
 	id := token()
 	a := Attempt{ID: id, BrowserURL: s.origin + prefix + "/begin/" + id}
+	if name == "google" {
+		a.GoogleClientID = s.providers[name].clientID
+	}
 	err = s.pool.QueryRow(ctx, `INSERT INTO oauth_login_attempts(id,provider,device_hash,expires_at)
         VALUES($1,$2,$3,clock_timestamp()+interval '5 minutes') RETURNING expires_at`, id, name, raw).Scan(&a.ExpiresAt)
 	return a, err
@@ -301,4 +305,37 @@ func (s *Service) Methods(ctx context.Context, access string) (Methods, error) {
 		m.Providers = append(m.Providers, p)
 	}
 	return m, rows.Err()
+}
+
+// NativeGoogle binds the signed nonce to a server-issued, single-use attempt.
+// The existing complete endpoint still requires the separate device secret.
+func (s *Service) NativeGoogle(ctx context.Context, id, raw, secret string) (string, error) {
+	if !validToken(id) || len(secret) != 64 || raw == "" || len(raw) > 8192 {
+		return "", ErrInvalid
+	}
+	p, ok := s.providers["google"]
+	if !ok {
+		return "", ErrDisabled
+	}
+	var valid bool
+	err := s.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM oauth_login_attempts WHERE id=$1 AND provider='google' AND phase='new' AND device_hash=$2 AND expires_at>clock_timestamp())`, id, digest(secret)).Scan(&valid)
+	if err != nil {
+		return "", err
+	}
+	if !valid {
+		return "", ErrAttempt
+	}
+	user, err := p.googleIdentity(ctx, raw, id)
+	if err != nil {
+		return "", err
+	}
+	code := token()
+	tag, err := s.pool.Exec(ctx, `UPDATE oauth_login_attempts SET phase='ready',outcome='verified',subject=$3,email=$4,return_hash=$5,expires_at=least(expires_at,clock_timestamp()+interval '1 minute') WHERE id=$1 AND provider='google' AND phase='new' AND device_hash=$2 AND expires_at>clock_timestamp()`, id, digest(secret), user.subject, user.email, digest(code))
+	if err != nil {
+		return "", err
+	}
+	if tag.RowsAffected() != 1 {
+		return "", ErrAttempt
+	}
+	return code, nil
 }

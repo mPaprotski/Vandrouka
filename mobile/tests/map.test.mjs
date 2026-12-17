@@ -46,6 +46,7 @@ test('document boot, marker click, refresh and empty set work without Mapbox/net
     resize() {}
     remove() {}
     flyTo(value) { this.camera = value; }
+    getZoom() { return 15; }
   }
   class Marker {
     constructor({ element }) { this.element = element; markers.push(this); }
@@ -85,7 +86,7 @@ test('document boot, marker click, refresh and empty set work without Mapbox/net
   vm.runInContext(placesScript([{ ...points[0], selected: true, lon: 27.57 }]), context);
   assert.equal(markers.length, 1, 'selection and movement do not allocate markers');
   assert.equal(originalMarker.coordinates[0], 27.57);
-  assert.equal(elements[0].style.outline, '4px solid #3778A7');
+  assert.equal(elements[0].style.outline, '4px solid #286778');
   vm.runInContext(placesScript(points), context);
   assert.equal(elements[0].style.outline, '');
   vm.runInContext(placesScript([]), context);
@@ -95,7 +96,7 @@ test('document boot, marker click, refresh and empty set work without Mapbox/net
   assert.match(elements.at(-1).title,/посещено/);
   vm.runInContext(placesScript([{...points[0],visited:false}]), context);
   assert.equal(elements.at(-1).textContent,'○');
-  assert.equal(elements.at(-1).style.background,'#8A633F');
+  assert.equal(elements.at(-1).style.background,'#956331');
   vm.runInContext(placesScript(points), context);
   assert.equal(elements.at(-1).textContent,'●');
   assert.equal(elements.at(-1).title,points[0].name);
@@ -103,6 +104,15 @@ test('document boot, marker click, refresh and empty set work without Mapbox/net
   assert.deepEqual(messages.shift(), { type: 'tiles' });
   vm.runInContext(userLocationScript({ latitude: 53.9, longitude: 27.56, accuracy: 10, timestamp: 1 }), context);
   assert.deepEqual(Array.from(markers.at(-1).coordinates), [27.56, 53.9]);
+  const user = markers.at(-1);
+  assert.match(user.element.style.boxShadow, /rgba/);
+  events.dragstart();
+  vm.runInContext(userLocationScript({ latitude: 53.91, longitude: 27.57, accuracy: 10, timestamp: 2 }), context);
+  assert.equal(markers.at(-1), user);
+  assert.deepEqual(Array.from(user.coordinates), [27.57, 53.91]);
+  vm.runInContext(userLocationScript({ latitude: 53.91, longitude: 27.57, accuracy: 10, timestamp: 2 }, true, true, true), context);
+  assert.equal(user.element.style.background, '#838890');
+  assert.equal(user.element.style.boxShadow, 'none');
   vm.runInContext(userLocationScript(null), context);
   assert.equal(markers.at(-1).removed, true);
   events.error({ error: { status: 401, message: 'secret' } });
@@ -115,4 +125,27 @@ test('virtual HTML origin allowed without permitting navigation to remote pages'
   for (const url of ['https://app.vandrouka.local/other', 'https://app.vandrouka.local.evil/', 'https://api.mapbox.com/', 'javascript:alert(1)', 'file:///tmp/page']) {
     assert.equal(isMapDocumentNavigation(url), false);
   }
+});
+
+test('dark map uses a real dark style while retaining the same protected bridge', () => {
+  const dark = mapDocument('pk.test', true);
+  assert.ok(dark.includes('mapbox://styles/mapbox/dark-v11'));
+  assert.ok(dark.includes('background:#352e27'));
+  assert.ok(!mapDocument('pk.test').includes('mapbox://styles/mapbox/dark-v11'));
+  const source = dark.match(/<script>([\s\S]*?)<\/script>/)[1];
+  new vm.Script(source);
+});
+import {offlineMap} from '../src/map/offline.ts';
+test('offline diagram has no external assets, handles GPS and selects a queued stop',()=>{
+ const messages=[];
+ const canvas={style:{},getContext:()=>new Proxy({},{get:()=>()=>{}}),setPointerCapture(){}};
+ const html=offlineMap(false,false);
+ assert.ok(!html.includes('https://'));
+ const context=vm.createContext({document:{querySelector:()=>canvas},window:{ReactNativeWebView:{postMessage:m=>messages.push(JSON.parse(m))}},devicePixelRatio:1,innerWidth:390,innerHeight:740});
+ vm.runInContext(html.match(/<script>([\s\S]*?)<\/script>/)[1],context);
+ vm.runInContext(placesScript([{id:1,lat:53.9,lon:27.56,pending:true}]),context);
+ vm.runInContext(userLocationScript({latitude:53.9,longitude:27.56,accuracy:10,timestamp:1}),context);
+ canvas.onpointerdown({clientX:195,clientY:370});
+ canvas.onpointerup({clientX:195,clientY:370});
+ assert.deepEqual(messages.at(-1),{type:'select',id:1});
 });

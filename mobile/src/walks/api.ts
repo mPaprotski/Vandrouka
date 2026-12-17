@@ -3,9 +3,10 @@ import { ApiError } from '../api/errors.ts';
 import { decodeRecalculatedWalk, decodeWalkResult } from './decode.ts';
 import { decodeCurrentWalk, decodeDiaryPage, decodeDiaryWalk } from './diaryDecode.ts';
 import type { SavedWalk } from './session.ts';
-import type { WalkInput } from './types.ts';
+import type { WalkInput, WalkVariant } from './types.ts';
 export type { WalkInput, WalkResult } from './types.ts';
 
+export type SavedRoute={key:string;request:WalkInput;variant:WalkVariant;timezone:string;pending?:boolean};
 function expectedWalk(id: string) {
   return (value: unknown) => {
     const walk = decodeDiaryWalk(value);
@@ -46,6 +47,15 @@ export function createWalkApi(request: ApiRequest) {
   }
 
   return {
+    saveRoute:(route:SavedRoute,accessToken:string)=>request('/v1/me/saved-routes',()=>undefined,{}, {method:'POST',accessToken,body:route}),
+    savedRoutes:(after:string,accessToken:string)=>request('/v1/me/saved-routes?after='+encodeURIComponent(after),value=>{
+      if(!Array.isArray(value))throw Error('Некорректный список маршрутов.');
+      return value.map((route:SavedRoute)=>{
+        if(!/^[a-f0-9]{64}$/.test(route.key)||!route.request?.start)throw Error('Некорректный маршрут.');
+        const result=decodeWalkResult({seed:route.request.seed??42,timezone:route.timezone,variants:[route.variant]});
+        return {key:route.key,request:route.request,variant:result.variants[0],timezone:result.timezone};
+      });
+    },{},{accessToken}),
     start: (walk: SavedWalk, accessToken: string, options: RequestOptions = {}) => {
       const legacy = walk.legacyImport ?? (walk.serverRevision === undefined ? walk : undefined);
       return request('/v1/me/walks', expectedWalk(walk.id), options, {

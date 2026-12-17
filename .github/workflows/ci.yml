@@ -133,6 +133,28 @@ jobs:
           go run ./cmd/migrate reset
           go run ./cmd/migrate up
 
+      - name: Verify upgrades from both version 26 schemas
+        run: |
+          go build -o "$RUNNER_TEMP/migrate" ./cmd/migrate
+          cp -R migrations "$RUNNER_TEMP/migrations"
+          cp cmd/migrate/testdata/000026_nearby_captures.sql "$RUNNER_TEMP/migrations/"
+          cd "$RUNNER_TEMP"
+          for lineage in quest_custom_points nearby_captures; do
+            psql "$POSTGRES_DSN" -v ON_ERROR_STOP=1 -c "CREATE DATABASE ci_$lineage"
+            (
+              export POSTGRES_DSN="${POSTGRES_DSN/vandrouka_ci/ci_$lineage}"
+              mkdir "$lineage"
+              cd "$lineage"
+              mkdir migrations
+              cp ../migrations/*.sql migrations/
+              rm migrations/000026_*.sql
+              cp "../migrations/000026_$lineage.sql" migrations/
+              ../migrate up-to 26
+              ../migrate offline-release
+              ../migrate offline-release
+            )
+          done
+
       - name: Run tests with PostgreSQL and race detector
         env:
           ROUTE_RESPONSE_EXAMPLES_DIR: ${{ runner.temp }}

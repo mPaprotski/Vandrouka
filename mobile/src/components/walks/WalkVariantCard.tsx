@@ -1,10 +1,13 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { Text } from '../ui/ThemedText';
+import { StyleSheet, View } from 'react-native';
 import { AppButton } from '../ui/AppButton';
-import { colors } from '../ui/theme';
+import { useTheme } from '../ui/theme';
 import { distance, duration, ticketCost } from '../../walks/format';
 import type { WalkVariant } from '../../walks/types';
 
 export function WalkVariantCard({ variant, title, onSelect }: { variant: WalkVariant; title: string; onSelect?: () => void }) {
+const styles = useStyles();
+
   return <View style={styles.card}>
     <Text accessibilityRole="header" style={styles.title}>{title}</Text>
     {variant.labels.length > 0 && <Text style={styles.text}>{variant.labels.join(' · ')}</Text>}
@@ -16,8 +19,8 @@ export function WalkVariantCard({ variant, title, onSelect }: { variant: WalkVar
     {onSelect && <AppButton title="Посмотреть маршрут" accessibilityLabel={`Посмотреть ${title.toLowerCase()}`} onPress={onSelect} />}
   </View>;
 }
-const styles = StyleSheet.create({
+function useStyles() { const { colors } = useTheme(); return StyleSheet.create({
   card: { padding: 18, gap: 12, borderWidth: 1, borderColor: colors.border, borderRadius: 16, backgroundColor: colors.surface },
   title: { fontSize: 20, fontWeight: '600', color: colors.primary },
   text: { color: colors.secondary, fontSize: 16, lineHeight: 24 },
-});
+}); }

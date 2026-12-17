@@ -79,7 +79,7 @@ func (p Postgres) CreateAttempt(ctx context.Context, owner int64, participationI
 			return Attempt{}, ErrState
 		}
 		var place int64
-		err = tx.QueryRow(ctx, `SELECT place_id FROM quest_run_steps WHERE run_id=$1 AND position=$2 AND id=$3`,
+		err = tx.QueryRow(ctx, `SELECT COALESCE(place_id,0) FROM quest_run_steps WHERE run_id=$1 AND position=$2 AND id=$3`,
 			part.RunID, *part.Position, taskID).Scan(&place)
 		if err != nil {
 			return Attempt{}, notFound(err)
@@ -92,7 +92,7 @@ func (p Postgres) CreateAttempt(ctx context.Context, owner int64, participationI
 			AND status IN ('draft','pending_review')`, participationID, *part.Position).Scan(&id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			err = tx.QueryRow(ctx, `INSERT INTO quest_attempts(participation_id,run_id,user_id,position,place_id)
-				VALUES($1,$2,$3,$4,$5) RETURNING id::text`, participationID, part.RunID, owner, *part.Position, place).Scan(&id)
+				VALUES($1,$2,$3,$4,NULLIF($5,0)) RETURNING id::text`, participationID, part.RunID, owner, *part.Position, place).Scan(&id)
 		}
 		if err != nil {
 			return Attempt{}, err
@@ -133,7 +133,7 @@ func lockAttempt(ctx context.Context, tx pgx.Tx, owner int64, id string) (locked
 	if err != nil {
 		return a, err
 	}
-	err = tx.QueryRow(ctx, `SELECT position,place_id,status,revision,photo_id::text,upload_hash,
+	err = tx.QueryRow(ctx, `SELECT position,COALESCE(place_id,0),status,revision,photo_id::text,upload_hash,
 		submission_hash,location_observed_at,distance_m,accuracy_m,rejection_reason,
 		COALESCE(photo_expires_at<=clock_timestamp(),false)
 		FROM quest_attempts WHERE id=$1 AND user_id=$2 FOR UPDATE`, id, owner).

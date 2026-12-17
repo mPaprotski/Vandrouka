@@ -1,5 +1,7 @@
+import { ChoiceGroup } from '../../components/ui/ChoiceGroup';
+import { Text, TextInput } from '../../components/ui/ThemedText';
 import {useEffect,useRef,useState} from 'react';
-import {StyleSheet,Text,TextInput} from 'react-native';
+import { StyleSheet } from 'react-native';
 import {api} from '../../api/client';
 import {SectionScreen} from '../../components/SectionScreen';
 import {AppButton} from '../../components/ui/AppButton';
@@ -7,10 +9,12 @@ import {useForegroundLocation} from '../../hooks/useForegroundLocation';
 import {router} from 'expo-router';
 import {useWalkPlanner} from '../../walks/WalkProvider';
 import {resolveWalkStart} from '../../walks/schedule';
-import {colors} from '../../components/ui/theme';
+import { useTheme } from '../../components/ui/theme';
 import type {WalkInput} from '../../walks/api';
 
 export default function WalkPlanner(){
+const styles = useStyles();
+
  const {draft,setDraft,calculation,setCalculation}=useWalkPlanner();
  const {minutes,budget,pace,categories,useGPS,distance,stops,mode,startMode,date,time}=draft;
  const setMinutes=(minutes:string)=>setDraft({...draft,minutes});
@@ -46,20 +50,11 @@ export default function WalkPlanner(){
   }catch(error){if(!abort.signal.aborted)setMessage(error instanceof Error?error.message:'Не удалось построить маршрут.');}
   finally{if(pending.current===abort){pending.current=null;setBusy(false);}}
  }
- return <SectionScreen title="Спланировать прогулку" description="Прогулка по Минску.">
+ return <SectionScreen title="Спланировать прогулку" description="Прогулка по Минску." footer={<AppButton title="Построить маршруты" disabled={busy} onPress={()=>void generate()}/>}>
   <Text style={styles.label}>Когда начнём?</Text>
-  <AppButton
-   title={startMode === 'now' ? 'Сейчас ✓' : 'Сейчас'}
-   variant={startMode === 'now' ? 'primary' : 'secondary'}
-   disabled={busy}
-   onPress={() => setDraft({ ...draft, startMode: 'now' })}
-  />
-  <AppButton
-   title={startMode === 'scheduled' ? 'Выбрать дату и время ✓' : 'Выбрать дату и время'}
-   variant={startMode === 'scheduled' ? 'primary' : 'secondary'}
-   disabled={busy}
-   onPress={() => setDraft({ ...draft, startMode: 'scheduled' })}
-  />
+  <ChoiceGroup label="Когда начнём?" value={startMode} disabled={busy}
+    options={[['now','Сейчас'], ['scheduled','Дата и время']] as const}
+    onSelect={startMode => setDraft({ ...draft, startMode })} />
   {startMode === 'scheduled' && <>
    <Text style={styles.label}>Дата (ДД.ММ.ГГГГ)</Text>
    <TextInput
@@ -86,25 +81,31 @@ export default function WalkPlanner(){
    <Text>По времени Минска</Text>
   </>}
   <AppButton title="Продолжить сохранённую прогулку" variant="secondary" onPress={()=>router.push('/walks/active')}/>
-  <AppButton title={mode==='walking'?'Пешком ✓':'Пешком'} disabled={busy} onPress={()=>setDraft({...draft,mode:'walking'})}/>
-  <AppButton title={mode==='cycling'?'На велосипеде ✓':'На велосипеде'} disabled={busy} onPress={()=>setDraft({...draft,mode:'cycling'})}/>
+  <ChoiceGroup label="Способ передвижения" value={mode} disabled={busy}
+    options={[['walking','Пешком'], ['cycling','На велосипеде']] as const}
+    onSelect={mode => setDraft({ ...draft, mode })} />
   <Text>Максимальная дистанция в км. Пустое поле — без лимита</Text><TextInput accessibilityLabel="Максимальная дистанция" value={distance} onChangeText={distance=>setDraft({...draft,distance})} keyboardType="decimal-pad" editable={!busy}/>
   <Text>Не больше мест. Пустое поле — без лимита</Text><TextInput accessibilityLabel="Максимальное число мест" value={stops} onChangeText={stops=>setDraft({...draft,stops})} keyboardType="number-pad" editable={!busy}/>
   <AppButton title={useGPS?'Начать от центра Минска':'Начать от моего положения'} disabled={busy} onPress={()=>{setUseGPS(!useGPS);if(!useGPS)void location.locate();}}/>
   {useGPS&&<Text>{location.state.status==='success'?'Местоположение получено':location.state.status==='error'?location.state.message:'Определяем местоположение…'}</Text>}
   <Text>Длительность в минутах</Text><TextInput accessibilityLabel="Длительность в минутах" value={minutes} onChangeText={setMinutes} keyboardType="number-pad" editable={!busy}/>
-  {mode==='walking'&&(['slow','normal','fast'] as const).map((p,i)=><AppButton key={p} title={`${pace===p?'✓ ':''}${['Спокойный','Обычный','Быстрый'][i]}`} disabled={busy} onPress={()=>setPace(p)}/>)}
+  {mode === 'walking' && <ChoiceGroup label="Темп" value={pace} onSelect={setPace} disabled={busy}
+    options={[['slow','Неспешно'], ['normal','Обычно'], ['fast','Быстро']] as const} />}
   <Text>Интересы. Пустой выбор — все категории</Text>
-  {['museums','parks','architecture','religious','monuments','streets'].map((c,i)=><AppButton key={c} title={`${categories.includes(c)?'✓ ':''}${['Музеи','Парки','Архитектура','Религиозные места','Памятники','Улицы'][i]}`} disabled={busy} onPress={()=>setCategories(categories.includes(c)?categories.filter(x=>x!==c):[...categories,c])}/>)}
+  <ChoiceGroup label="Интересы" value={categories} columns={2} disabled={busy}
+    options={[['museums','Музеи'],['parks','Парки'],['architecture','Архитектура'],
+      ['religious','Религиозные места'],['monuments','Памятники'],['streets','Улицы']]}
+    onSelect={id => setCategories(categories.includes(id) ? categories.filter(x => x !== id) : [...categories, id])} />
   <Text>Бюджет билетов в BYN, пустое поле — без лимита</Text><TextInput accessibilityLabel="Бюджет билетов" value={budget} onChangeText={setBudget} keyboardType="decimal-pad" editable={!busy}/>
-  <AppButton title="Построить маршруты" disabled={busy} onPress={()=>void generate()}/>
+
   {busy&&<AppButton title="Отменить" onPress={()=>{pending.current?.abort();pending.current=null;setBusy(false);setMessage('Расчёт отменён.');}}/>}
   <Text accessibilityLiveRegion="polite">{message}</Text>
+  <AppButton title="Сохранённые маршруты и история" variant="secondary" onPress={()=>router.push('/walks/history')}/>
   {calculation&&<AppButton title="Вернуться к последнему расчёту" variant="secondary" disabled={busy} onPress={()=>router.push('/walks/variants')}/>}
  </SectionScreen>;
 }
 
-const styles = StyleSheet.create({
+function useStyles() { const { colors } = useTheme(); return StyleSheet.create({
  label: { fontSize: 16, fontWeight: '600', color: colors.primary },
  input: {
   minHeight: 56,
@@ -116,4 +117,4 @@ const styles = StyleSheet.create({
   color: colors.primary,
   fontSize: 18,
  },
-});
+}); }

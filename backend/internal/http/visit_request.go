@@ -39,9 +39,10 @@ func readVisitInput(w http.ResponseWriter, r *http.Request) (visits.Input, bool)
 	}
 	// Pointer coordinates distinguish missing/null fields from a valid zero fix.
 	var body struct {
-		PhotoID  string          `json:"photo_id"`
-		WalkID   json.RawMessage `json:"walk_id"`
-		Location *struct {
+		CapturedAt *time.Time      `json:"captured_at"`
+		PhotoID    string          `json:"photo_id"`
+		WalkID     json.RawMessage `json:"walk_id"`
+		Location   *struct {
 			Lat        *float64  `json:"lat"`
 			Lon        *float64  `json:"lon"`
 			Accuracy   *float64  `json:"accuracy_m"`
@@ -58,7 +59,7 @@ func readVisitInput(w http.ResponseWriter, r *http.Request) (visits.Input, bool)
 		return invalid()
 	}
 	for name := range fields {
-		if name != "photo_id" && name != "walk_id" && name != "location" {
+		if name != "captured_at" && name != "photo_id" && name != "walk_id" && name != "location" {
 			return invalid()
 		}
 	}
@@ -74,7 +75,7 @@ func readVisitInput(w http.ResponseWriter, r *http.Request) (visits.Input, bool)
 		Error(w, 400, "invalid_request", "Требуются координаты и точность GPS")
 		return visits.Input{}, false
 	}
-	return visits.Input{PhotoID: body.PhotoID, WalkID: walkID, Location: visits.Location{
+	return visits.Input{CapturedAt: body.CapturedAt, PhotoID: body.PhotoID, WalkID: walkID, Location: visits.Location{
 		Lat: *location.Lat, Lon: *location.Lon, AccuracyM: *location.Accuracy, ObservedAt: location.ObservedAt,
 	}}, true
 }

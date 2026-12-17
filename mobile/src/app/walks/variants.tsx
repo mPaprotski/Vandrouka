@@ -1,5 +1,6 @@
+import { Text } from '../../components/ui/ThemedText';
 import { router } from 'expo-router';
-import { Text } from 'react-native';
+
 import { SectionScreen } from '../../components/SectionScreen';
 import { AppButton } from '../../components/ui/AppButton';
 import { WalkVariantCard } from '../../components/walks/WalkVariantCard';

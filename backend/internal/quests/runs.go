@@ -65,7 +65,15 @@ func (p Postgres) CreateRun(ctx context.Context, owner int64, questID string, re
 		}
 		catalog := p.Catalog(tx)
 		for i, step := range editor.Steps {
-			place, err := catalog.GetPlace(ctx, step.PlaceID)
+			var place places.Place
+			var err error
+			if step.CustomPoint != nil {
+				place.Name = step.CustomPoint.Name
+				place.Lat = step.CustomPoint.Lat
+				place.Lon = step.CustomPoint.Lon
+			} else {
+				place, err = catalog.GetPlace(ctx, step.PlaceID)
+			}
 			if errors.Is(err, store.ErrNotFound) {
 				return Invite{}, &Invalid{"steps", "Одно из мест больше недоступно"}
 			}
@@ -76,7 +84,7 @@ func (p Postgres) CreateRun(ctx context.Context, owner int64, questID string, re
 				place.Links = []places.Link{}
 			}
 			_, err = tx.Exec(ctx, `INSERT INTO quest_run_steps(run_id,position,place_id,place_name,address,lat,lon,links,clue,photo_task,reveal_text)
-				VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, id.String(), i+1, step.PlaceID, place.Name, place.Address,
+				VALUES($1,$2,NULLIF($3,0),$4,$5,$6,$7,$8,$9,$10,$11)`, id.String(), i+1, step.PlaceID, place.Name, place.Address,
 				place.Lat, place.Lon, place.Links, step.Clue, step.PhotoTask, step.RevealText)
 			if err != nil {
 				return Invite{}, err

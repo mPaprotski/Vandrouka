@@ -4,7 +4,8 @@ export type Quest = {
   id: string; city_id: number; title: string; description: string;
   status: 'draft' | 'published' | 'archived'; revision: number;
 };
-export type QuestStep = { place_id: number; clue: string; photo_task: string; reveal_text: string };
+export type CustomPoint = { name: string; lat: number; lon: number };
+export type QuestStep = { custom_point?: CustomPoint; place_id: number; clue: string; photo_task: string; reveal_text: string };
 export type Editor = Quest & { steps: QuestStep[] };
 export type Draft = Pick<Editor, 'title' | 'description' | 'steps'>;
 export type Run = {

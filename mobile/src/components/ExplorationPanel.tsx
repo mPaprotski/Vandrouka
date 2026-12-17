@@ -1,13 +1,16 @@
+import { Text } from './ui/ThemedText';
 import {useCallback} from 'react';
-import {StyleSheet,Text,View} from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import {router} from 'expo-router';
 import {api} from '../api/client';
 import type {SessionController} from '../auth/session';
 import {usePrivateResource} from '../hooks/usePrivateResource';
 import {AppButton} from './ui/AppButton';
 import {ErrorState,LoadingState} from './ui/ContentState';
-import {colors} from './ui/theme';
+import { useTheme } from './ui/theme';
 export function ExplorationPanel({owner,session}:{owner:number;session:SessionController}){
+const styles = useStyles();
+
  const load=useCallback((signal:AbortSignal)=>session.withAccess(token=>api.getExploration(token,{signal}),owner),[owner,session]);
  const {state,retry}=usePrivateResource(load);
  if(state.status==='idle'||state.status==='loading')return <LoadingState message="Загружаем достижения и коллекции…"/>;
@@ -28,7 +31,6 @@ export function ExplorationPanel({owner,session}:{owner:number;session:SessionCo
     {p.available&&p.place_id!==null?<AppButton title="О месте" variant="secondary" onPress={()=>router.push({pathname:'/places/[id]',params:{id:p.place_id!}})}/>:<Text style={styles.note}>Место временно недоступно в каталоге.</Text>}
    </View>)}
   </View>)}
-  <AppButton title="Обновить достижения и коллекции" variant="secondary" onPress={retry}/>
  </View>;
 }
-const styles=StyleSheet.create({group:{gap:12},title:{fontSize:23,fontWeight:'700',color:colors.primary},name:{fontSize:19,fontWeight:'600',color:colors.primary},note:{fontSize:15,lineHeight:23,color:colors.secondary},card:{padding:18,gap:12,borderWidth:1,borderColor:colors.border,borderRadius:18,backgroundColor:colors.surface}});
+function useStyles() { const { colors } = useTheme(); return StyleSheet.create({group:{gap:12},title:{fontSize:23,fontWeight:'700',color:colors.primary},name:{fontSize:19,fontWeight:'600',color:colors.primary},note:{fontSize:15,lineHeight:23,color:colors.secondary},card:{padding: 12,gap:12,borderWidth:1,borderColor:colors.border,borderRadius:18,backgroundColor:colors.surface}}); }

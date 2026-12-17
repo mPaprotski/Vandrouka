@@ -1,17 +1,18 @@
+import { Text } from '../../../components/ui/ThemedText';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { api } from '../../../api/client';
 import { useSession } from '../../../auth/SessionProvider';
 import type { SessionController } from '../../../auth/session';
 import { SectionScreen } from '../../../components/SectionScreen';
 import { AppButton } from '../../../components/ui/AppButton';
 import { ErrorState, LoadingState } from '../../../components/ui/ContentState';
-import { colors } from '../../../components/ui/theme';
+import { useTheme } from '../../../components/ui/theme';
 import { PrivatePhoto } from '../../../components/PrivatePhoto';
 import { PlacesMap } from '../../../components/PlacesMap';
 import { WalkStopList } from '../../../components/walks/WalkStopList';
-import { usePrivateResource } from '../../../hooks/usePrivateResource';
+import { useCachedResource } from '../../../storage/useCachedResource';
 import { getApiBaseUrl } from '../../../config/api';
 import { getMapboxToken } from '../../../map/document';
 import { localDiaryWalk, type DiaryWalk } from '../../../walks/diaryDecode';
@@ -33,16 +34,18 @@ export default function WalkDetails() {
 
 function OwnedDetails({ id, owner, session }: { id: string; owner: number; session: SessionController }) {
   const load = useCallback((signal: AbortSignal) => session.withAccess(token => api.walks.get(id, token, { signal }), owner), [id, owner, session]);
-  const { state, retry } = usePrivateResource(load);
+  const { state, retry } = useCachedResource(owner,'walk:'+id,load);
   if (state.status === 'success') return <DiaryContent walk={state.data} owner={owner} session={session} onRefresh={retry} />;
   return <SectionScreen title="Дневник прогулки">
-    {state.status === 'idle' || state.status === 'loading' ? <LoadingState message="Загружаем прогулку…" />
+    {state.status === 'loading' ? <LoadingState message="Загружаем прогулку…" />
       : <ErrorState message={state.message} requestId={state.requestId} onRetry={retry} />}
     <AppButton title="Мои прогулки" variant="secondary" onPress={() => router.navigate('/walks/history')} />
   </SectionScreen>;
 }
 
 function DiaryContent({ walk, owner, session, onRefresh }: { walk: DiaryWalk; owner: number; session: SessionController; onRefresh: () => void }) {
+const styles = useStyles();
+
   const [now, setNow] = useState(() => Date.now());
   const [view, setView] = useState<'map' | 'list'>('list');
   const [photo, setPhoto] = useState<string>(), [selectedId, setSelectedId] = useState<number>();
@@ -78,7 +81,7 @@ function DiaryContent({ walk, owner, session, onRefresh }: { walk: DiaryWalk; ow
     </View>
     {view === 'map' && <>
       {shape.incomplete && <Text style={styles.text}>{shape.route.lines.length ? 'Показана часть линии маршрута.' : 'Линия маршрута недоступна.'} Все остановки доступны в списке.</Text>}
-      <View style={styles.map}><PlacesMap token={getMapboxToken()} places={points} route={shape.route} position={null}
+      <View style={styles.map}><PlacesMap token={getMapboxToken()} places={points} route={shape.route}
         onShowList={() => setView('list')} onSelect={setSelectedId} /></View>
       {selected && <>
         <Text style={styles.title}>Остановка {walk.variant.stops.indexOf(selected) + 1} — {selected.name}</Text>
@@ -104,11 +107,11 @@ function DiaryContent({ walk, owner, session, onRefresh }: { walk: DiaryWalk; ow
     <AppButton title="Мои прогулки" variant="secondary" onPress={() => router.navigate('/walks/history')} />
   </SectionScreen>;
 }
-const styles = StyleSheet.create({
+function useStyles() { const { colors } = useTheme(); return StyleSheet.create({
   summary: { padding: 20, gap: 12, borderRadius: 18, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
   title: { fontSize: 20, fontWeight: '600', color: colors.primary },
   text: { fontSize: 16, lineHeight: 24, color: colors.secondary },
   switcher: { flexDirection: 'row', gap: 12 },
   map: { height: 440 },
   photo: { width: '100%', height: 360, borderRadius: 16 },
-});
+}); }

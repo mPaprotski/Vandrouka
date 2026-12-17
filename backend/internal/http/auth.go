@@ -73,7 +73,7 @@ func (h *authHandler) allow(key string, limit int) bool {
 func authFailure(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, auth.ErrInvalidInput):
-		Error(w, 400, "invalid_request", "Некорректный email или пароль: требуется 12–128 символов")
+		Error(w, 400, "invalid_request", "Некорректный email или пароль: требуется 8–128 символов")
 	case errors.Is(err, auth.ErrEmailExists):
 		Error(w, 409, "email_exists", "Этот email уже зарегистрирован")
 	case errors.Is(err, auth.ErrCredentials):

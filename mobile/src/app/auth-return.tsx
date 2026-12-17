@@ -1,6 +1,7 @@
+import { Text } from '../components/ui/ThemedText';
 import {router,useLocalSearchParams} from 'expo-router';
 import {useEffect,useRef,useState} from 'react';
-import {Text} from 'react-native';
+
 import {useSession} from '../auth/SessionProvider';
 import {ApiError} from '../api/errors';
 import {cancelOAuth,finishOAuth,readOAuthAttempt} from '../auth/oauth-flow';

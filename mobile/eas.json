@@ -18,8 +18,7 @@
       },
       "env": {
         "EXPO_PUBLIC_API_URL": "https://vandrouka-api.onrender.com",
-        "EXPO_PUBLIC_OAUTH_PROBE_URL": "https://vandrouka-api.onrender.com",
-        "EXPO_PUBLIC_ENABLE_OAUTH_PROBE": "true"
+        "EXPO_PUBLIC_ENABLE_OAUTH_PROBE": "false"
       }
     }
   }

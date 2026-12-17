@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"log/slog"
 	"os"
 	"time"
@@ -41,9 +42,54 @@ func run() error {
 	if err := goose.SetDialect("postgres"); err != nil {
 		return err
 	}
+	if command == "offline-release" {
+		return offlineRelease(ctx, db)
+	}
 	var args []string
 	if len(os.Args) > 2 {
 		args = os.Args[2:]
 	}
 	return goose.RunContext(ctx, command, db, "migrations", args...)
+}
+
+// Do not run older migrations or future releases on container restart.
+func offlineRelease(ctx context.Context, db *sql.DB) error {
+	lock, err := db.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
+	if _, err = lock.ExecContext(ctx, "SELECT pg_advisory_lock(694699447920)"); err != nil {
+		return err
+	}
+	defer lock.ExecContext(context.Background(), "SELECT pg_advisory_unlock(694699447920)")
+	var version int64
+	if err = lock.QueryRowContext(ctx, "SELECT version_id FROM goose_db_version ORDER BY id DESC LIMIT 1").Scan(&version); err != nil {
+		return err
+	}
+	if version < 26 || version > 30 {
+		return fmt.Errorf("unexpected database version %d for offline release", version)
+	}
+	// Production and the quest branch share versions 1-25 and have different
+	// version 26 migrations. Neither 27 nor 28 depends on quest_steps.
+	var known bool
+	if err = lock.QueryRowContext(ctx, `SELECT to_regclass('nearby_captures') IS NOT NULL OR EXISTS (
+ SELECT 1 FROM pg_attribute WHERE attrelid='quest_steps'::regclass
+ AND attname='custom_point' AND NOT attisdropped)`).Scan(&known); err != nil {
+		return err
+	}
+	if !known {
+		return fmt.Errorf("unrecognized schema at migration 26")
+	}
+	if err = goose.UpToContext(ctx, db, "migrations", 30); err != nil {
+		return err
+	}
+	if _, err = lock.ExecContext(ctx, "SELECT r.route_key,p.client_upload_id,p.client_digest FROM saved_routes r,visit_photos p LIMIT 0"); err != nil {
+		return err
+	}
+	if _, err = lock.ExecContext(ctx, "SELECT q.custom_point,c.id FROM quest_steps q,nearby_captures c LIMIT 0"); err != nil {
+		return err
+	}
+	slog.Info("offline and quest schema verified", "from", version, "version", 30)
+	return nil
 }

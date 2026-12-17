@@ -111,7 +111,7 @@ func (p provider) googleIdentity(ctx context.Context, raw, nonce string) (identi
 		Verified        bool   `json:"email_verified"`
 		AuthorizedParty string `json:"azp"`
 	}
-	if token.Claims(&claims) != nil || (claims.AuthorizedParty != "" && claims.AuthorizedParty != p.clientID) || (len(token.Audience) > 1 && claims.AuthorizedParty != p.clientID) {
+	if token.Claims(&claims) != nil || !p.allowedParty(claims.AuthorizedParty, len(token.Audience)) {
 		return identity{}, ErrProvider
 	}
 	if !claims.Verified {
@@ -138,4 +138,23 @@ func (p provider) yandexIdentity(ctx context.Context, access string) (identity, 
 		return identity{}, ErrProvider
 	}
 	return identity{profile.ID, profile.Email}, nil
+}
+
+func (p provider) allowedParty(azp string, audiences int) bool {
+	if azp == "" {
+		return audiences == 1
+	}
+	if azp == p.clientID {
+		return true
+	}
+	clients, configured := os.LookupEnv("GOOGLE_NATIVE_CLIENT_IDS")
+	if !configured && strings.HasPrefix(p.clientID, "694699447920-") {
+		clients = "694699447920-d3fpp3okrhmrj41j3eip5k87cscsb9g5.apps.googleusercontent.com"
+	}
+	for _, client := range strings.Split(clients, ",") {
+		if strings.TrimSpace(client) == azp {
+			return true
+		}
+	}
+	return false
 }

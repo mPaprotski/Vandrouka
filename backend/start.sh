@@ -1,5 +1,6 @@
 #!/bin/sh
 set -eu
-# Goose holds a PostgreSQL session lock; the API starts only after migrations succeed.
-/migrate up
-exec /api
+if [ "${RENDER:-}" = "true" ]; then
+  /migrate offline-release
+fi
+exec /api "$@"

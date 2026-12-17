@@ -1,10 +1,11 @@
+import { Text } from '../../../components/ui/ThemedText';
 import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Alert, Text } from 'react-native';
+import { Alert } from 'react-native';
 import { api } from '../../../api/client';
 import { QuestList } from '../../../components/quests/QuestLists';
 import { QuestPhoto } from '../../../components/quests/QuestPhoto';
-import { QuestError, QuestField, QuestGate, QuestLoad, QuestPanel, QuestScreen, questStyles } from '../../../components/quests/QuestUI';
+import { QuestError, QuestField, QuestGate, QuestLoad, QuestPanel, QuestScreen, useQuestStyles } from '../../../components/quests/QuestUI';
 import { AppButton } from '../../../components/ui/AppButton';
 import { historyDate } from '../../../history/photo';
 import { useQuestAction, useQuestRead } from '../../../quests/requests';
@@ -12,6 +13,8 @@ import type { QuestScope } from '../../../quests/requests';
 import type { Review } from '../../../quests/types';
 
 function ReviewCard({ item, scope, done, back }: { item: Review; scope: QuestScope; done: () => void; back: () => void }) {
+ const questStyles = useQuestStyles();
+
   const [reason, setReason] = useState('');
   const [seen, setSeen] = useState(false);
   const action = useQuestAction();
@@ -36,6 +39,8 @@ function ReviewCard({ item, scope, done, back }: { item: Review; scope: QuestSco
 }
 
 function ManageRun({ scope, id }: { scope: QuestScope; id: string }) {
+ const questStyles = useQuestStyles();
+
   const load = useCallback((signal: AbortSignal) => scope.withAccess(auth => api.quests.manage(id, auth), signal), [scope, id]);
   const run = useQuestRead(load);
   const participants = useCallback((signal: AbortSignal, cursor?: string) =>

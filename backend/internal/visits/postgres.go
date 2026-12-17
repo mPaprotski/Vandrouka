@@ -50,7 +50,7 @@ func (p Postgres) Confirm(ctx context.Context, c Command) (Result, error) {
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return Result{}, err
 	}
-	if c.Input.WalkID != "" {
+	if c.Input.WalkID != "" && c.Input.CapturedAt == nil {
 		if err = walks.ValidateActive(ctx, tx, c.Owner, c.Input.WalkID, c.Place); err != nil {
 			return Result{}, err
 		}
@@ -68,7 +68,9 @@ func (p Postgres) Confirm(ctx context.Context, c Command) (Result, error) {
 		return Result{}, errors.New("invalid catalog coordinates")
 	}
 	var status PhotoStatus
-	err = tx.QueryRow(ctx, `SELECT status FROM visit_photos WHERE id=$1 AND user_id=$2 AND place_id=$3 AND purpose='visit' AND deleted_at IS NULL FOR UPDATE`, c.Input.PhotoID, c.Owner, c.Place).Scan(&status)
+	var upload *string
+	var uploadedAt time.Time
+	err = tx.QueryRow(ctx, `SELECT status,client_upload_id::text,created_at FROM visit_photos WHERE id=$1 AND user_id=$2 AND place_id=$3 AND purpose='visit' AND deleted_at IS NULL FOR UPDATE`, c.Input.PhotoID, c.Owner, c.Place).Scan(&status, &upload, &uploadedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Result{}, ErrNotFound
 	}
@@ -83,7 +85,16 @@ func (p Postgres) Confirm(ctx context.Context, c Command) (Result, error) {
 		return Result{}, ErrPhotoUsed
 	}
 	distance := DistanceM(lat, lon, c.Input.Location.Lat, c.Input.Location.Lon)
-	code := c.Policy.reject(active, status == Ready, distance, c.Input.Location, c.ReceivedAt)
+	policy := c.Policy
+	if captured := c.Input.CapturedAt; captured != nil {
+		// Only delayed camera submissions sharing the same upload/visit UUID qualify.
+		// Never replace the device fix with the time of reconnection.
+		if upload == nil || *upload != c.Key || captured.After(uploadedAt.Add(policy.FutureSkew)) || captured.Before(c.ReceivedAt.Add(-24*time.Hour)) || c.Input.Location.ObservedAt.Sub(*captured).Abs() > 30*time.Second {
+			return Result{}, ErrInvalid
+		}
+		policy.MaxAge = 24 * time.Hour
+	}
+	code := policy.reject(active, status == Ready, distance, c.Input.Location, c.ReceivedAt)
 	storedTime := c.ReceivedAt.Truncate(time.Microsecond)
 	v := Visit{UserID: c.Owner, PlaceID: c.Place, PhotoID: c.Input.PhotoID, IdempotencyKey: c.Key, RequestHash: c.Hash[:], Status: Confirmed, CreatedAt: storedTime, ConfirmedAt: &storedTime, LocationObservedAt: &c.Input.Location.ObservedAt, DistanceM: &distance, AccuracyM: &c.Input.Location.AccuracyM}
 	if code != "" {
@@ -96,7 +107,12 @@ func (p Postgres) Confirm(ctx context.Context, c Command) (Result, error) {
 		return Result{}, err
 	}
 	if c.Input.WalkID != "" && result.Visit.Status == Confirmed {
-		if err = walks.Attach(ctx, tx, c.Owner, c.Input.WalkID, c.Place, result.Visit.ID); err != nil {
+		if c.Input.CapturedAt != nil {
+			err = walks.AttachDelayed(ctx, tx, c.Owner, c.Input.WalkID, c.Place, result.Visit.ID, *c.Input.CapturedAt)
+		} else {
+			err = walks.Attach(ctx, tx, c.Owner, c.Input.WalkID, c.Place, result.Visit.ID)
+		}
+		if err != nil {
 			return Result{}, err
 		}
 	}

@@ -26,10 +26,3 @@ export async function exportPhoto(owner: number, uri: string, askPermission = fa
   }
   await album.exportPhoto(albumScope(owner), uri);
 }
-
-export async function resumeAlbumExports(owner: number) {
-  if (!album) return;
-  for (const photo of await album.list(albumScope(owner))) {
-    if (!photo.exported) await exportPhoto(owner, photo.uri).catch(() => {});
-  }
-}

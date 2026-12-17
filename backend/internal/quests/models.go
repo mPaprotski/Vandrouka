@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -36,11 +37,18 @@ type Quest struct {
 	UpdatedAt   time.Time `json:"updated_at"`
 }
 
+type CustomPoint struct {
+	Name string  `json:"name"`
+	Lat  float64 `json:"lat"`
+	Lon  float64 `json:"lon"`
+}
+
 type Step struct {
-	PlaceID    int64  `json:"place_id"`
-	Clue       string `json:"clue"`
-	PhotoTask  string `json:"photo_task"`
-	RevealText string `json:"reveal_text"`
+	CustomPoint *CustomPoint `json:"custom_point,omitempty"`
+	PlaceID     int64        `json:"place_id"`
+	Clue        string       `json:"clue"`
+	PhotoTask   string       `json:"photo_task"`
+	RevealText  string       `json:"reveal_text"`
 }
 
 type Editor struct {
@@ -138,7 +146,20 @@ func validateDraft(input SaveInput) (Editor, error) {
 	result.Steps = make([]Step, len(*input.Steps))
 	for i, step := range *input.Steps {
 		prefix := fmt.Sprintf("steps[%d].", i)
-		if step.PlaceID < 1 || seen[step.PlaceID] {
+		if step.CustomPoint != nil {
+			if step.PlaceID != 0 {
+				return result, &Invalid{prefix + "place_id", "Выберите место из каталога или свою точку"}
+			}
+			point := *step.CustomPoint
+			if math.IsNaN(point.Lat) || math.IsInf(point.Lat, 0) || math.IsNaN(point.Lon) || math.IsInf(point.Lon, 0) || point.Lat < -90 || point.Lat > 90 || point.Lon < -180 || point.Lon > 180 {
+				return result, &Invalid{prefix + "custom_point", "Укажите корректные координаты точки"}
+			}
+			point.Name, err = cleanText(point.Name, prefix+"custom_point.name", 1, 120)
+			if err != nil {
+				return result, err
+			}
+			step.CustomPoint = &point
+		} else if step.PlaceID < 1 || seen[step.PlaceID] {
 			return result, &Invalid{prefix + "place_id", "Для каждого задания выберите отдельное место"}
 		}
 		seen[step.PlaceID] = true

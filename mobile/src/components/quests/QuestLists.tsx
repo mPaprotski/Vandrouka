@@ -1,15 +1,18 @@
+import { Text } from '../ui/ThemedText';
 import { useCallback, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Text } from 'react-native';
+
 import type { Page } from '../../quests/types';
 import { useQuestRead } from '../../quests/requests';
 import { AppButton } from '../ui/AppButton';
-import { QuestError, QuestLoad, QuestPanel, questStyles } from './QuestUI';
+import { QuestError, QuestLoad, QuestPanel, useQuestStyles } from './QuestUI';
 
 export function QuestList<T extends { id: string }>({ title, empty, load, render, live = false }: {
   title: string; empty: string; load: (signal: AbortSignal, cursor?: string) => Promise<Page<T>>;
   render: (item: T) => ReactNode; live?: boolean;
 }) {
+ const questStyles = useQuestStyles();
+
   const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);
   const cursor = cursors.at(-1);
   const fetchPage = useCallback((signal: AbortSignal) => load(signal, cursor), [cursor, load]);

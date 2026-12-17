@@ -68,7 +68,7 @@ func (p Postgres) reservePhoto(ctx context.Context, owner int64, attemptID, mime
 		var id string
 		err = tx.QueryRow(ctx, `WITH photo AS (SELECT gen_random_uuid() AS id)
 			INSERT INTO visit_photos(id,user_id,place_id,object_key,upload_expires_at,purpose)
-			SELECT id,$1,$2,'quest-photos/'||id::text||$3,NOW()+INTERVAL '2 minutes','quest' FROM photo RETURNING id::text`,
+			SELECT id,$1,NULLIF($2,0),'quest-photos/'||id::text||$3,NOW()+INTERVAL '2 minutes','quest' FROM photo RETURNING id::text`,
 			owner, a.PlaceID, ext).Scan(&id)
 		if err != nil {
 			return uploadReservation{}, err
@@ -79,9 +79,6 @@ func (p Postgres) reservePhoto(ctx context.Context, owner int64, attemptID, mime
 }
 
 func (p Postgres) UploadPhoto(ctx context.Context, owner int64, id string, raw []byte, mime string, photos *media.Service) (Attempt, error) {
-	if photos.Anonymizer == nil {
-		return Attempt{}, media.ErrAnonymizerUnavailable
-	}
 	digest := sha256.New()
 	digest.Write([]byte(mime))
 	digest.Write([]byte{0})

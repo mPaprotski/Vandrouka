@@ -1,11 +1,14 @@
+import { Text } from './ThemedText';
 import type { ReactNode } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { AppButton } from './AppButton';
-import { colors } from './theme';
+import { useTheme } from './theme';
 
 function StatePanel({ title, description, children, error = false }: {
   title: string; description?: string; children?: ReactNode; error?: boolean;
 }) {
+const styles = useStyles();
+
   return (
     <View style={styles.panel}>
       <Text accessibilityRole={error ? 'alert' : 'header'} style={[styles.title, error && styles.error]}>{title}</Text>
@@ -16,6 +19,9 @@ function StatePanel({ title, description, children, error = false }: {
 }
 
 export function LoadingState({ message = 'Загружаем места…' }: { message?: string }) {
+const { colors } = useTheme();
+const styles = useStyles();
+
   return (
     <View accessibilityRole="progressbar" accessibilityLabel={message} accessibilityState={{ busy: true }} style={styles.panel}>
       <ActivityIndicator size="large" color={colors.primary} accessible={false} />
@@ -32,6 +38,8 @@ export function ErrorState({
   title?: string; message?: string; onRetry: () => void;
   retrying?: boolean; requestId?: string;
 }) {
+const styles = useStyles();
+
   return (
     <StatePanel title={title} description={message} error>
       <AppButton title={retrying ? 'Повторяем…' : 'Повторить'} onPress={onRetry} loading={retrying} />
@@ -46,10 +54,10 @@ export function EmptyState({ title, description, action }: {
   return <StatePanel title={title} description={description}>{action}</StatePanel>;
 }
 
-const styles = StyleSheet.create({
-  panel: { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 20, padding: 22, gap: 16 },
-  title: { color: colors.primary, fontSize: 20, fontWeight: '600' },
-  description: { color: colors.secondary, fontSize: 16, lineHeight: 24 },
+function useStyles() { const { colors } = useTheme(); return StyleSheet.create({
+  panel: { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 16, padding: 16, gap: 12 },
+  title: { color: colors.primary, fontSize: 18, lineHeight: 24, fontWeight: '700' },
+  description: { color: colors.secondary, fontSize: 14, lineHeight: 20 },
   error: { color: colors.error },
   reference: { color: colors.secondary, fontSize: 12, lineHeight: 18 },
-});
+}); }

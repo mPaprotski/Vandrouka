@@ -148,6 +148,8 @@ func run() error {
 	r.Group(func(r chi.Router) {
 		r.Use(apihttp.AuthResponses(10 * time.Second))
 		apihttp.RegisterVisits(r, authentication, confirmations)
+		apihttp.RegisterSavedRoutes(r, authentication, pool)
+		apihttp.RegisterSyncManifest(r, authentication, pool)
 		apihttp.RegisterWalks(r, authentication, walks.Postgres{Pool: pool})
 		apihttp.RegisterProgress(r, authentication, progress.Postgres{Pool: pool})
 		apihttp.RegisterExploration(r, authentication, exploration.Postgres{Pool: pool})
@@ -166,20 +168,9 @@ func run() error {
 		}
 		cancel()
 	}
-	photos := media.New(media.Postgres{Pool: pool}, objects)
-	switch os.Getenv("MEDIA_ANONYMIZER") {
-	case "", "off":
-	case "deface":
-		anonymizer, err := media.NewDeface()
-		if err != nil {
-			return fmt.Errorf("configure photo anonymizer: %w", err)
-		}
-		photos.Anonymizer = anonymizer
-	default:
-		return fmt.Errorf("unsupported MEDIA_ANONYMIZER")
-	}
-
 	captureDB := captures.Postgres{Pool: pool}
+	photos := media.New(media.Postgres{Pool: pool}, objects)
+
 	questDB := quests.Postgres{
 		Pool: pool,
 		Catalog: func(tx pgx.Tx) quests.PlaceReader {
@@ -193,8 +184,8 @@ func run() error {
 	r.Group(func(r chi.Router) {
 		r.Use(apihttp.MediaResponses(45 * time.Second))
 		mediaHTTP := apihttp.RegisterMedia(r, authentication, photos)
-		mediaHTTP.RegisterQuestPhotos(r, questDB, photos)
 		mediaHTTP.RegisterCaptures(r, captureDB, photos)
+		mediaHTTP.RegisterQuestPhotos(r, questDB, photos)
 	})
 	if cfg.MediaS3Endpoint != "" {
 		workerCtx, workerCancel := context.WithCancel(ctx)
@@ -208,7 +199,7 @@ func run() error {
 				if err := questDB.ExpirePhotos(cycle); err != nil && workerCtx.Err() == nil {
 					slog.Warn("quest photo expiration pending", "code", "quest_photo_expiration_failed")
 				}
-				if err := captureDB.Cleanup(cycle); err != nil {
+				if err := captureDB.Cleanup(cycle); err != nil && workerCtx.Err() == nil {
 					slog.Warn("capture cleanup pending")
 				}
 				if err := photos.Cleanup(cycle); err != nil && workerCtx.Err() == nil {

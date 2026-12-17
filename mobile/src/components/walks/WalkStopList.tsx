@@ -1,16 +1,20 @@
+import { Text } from '../ui/ThemedText';
 import type { ReactNode } from 'react';
 import { router } from 'expo-router';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import type { WalkStop } from '../../walks/types';
 import { distance, duration, walkTime } from '../../walks/format';
 import { AppButton } from '../ui/AppButton';
-import { colors } from '../ui/theme';
+import { useTheme } from '../ui/theme';
 
 export function WalkStopList({ stops, timezone, selectedId, onSelect, onRemove, disabled = false, visits, onConfirm, renderDetails }: {
   stops: WalkStop[]; timezone: string; selectedId?: number; onSelect?: (id: number) => void; onRemove?: (id: number) => void; disabled?: boolean;
   visits?: Record<string,number>; onConfirm?: (id:number) => void;
   renderDetails?: (stop: WalkStop) => ReactNode;
 }) {
+const { colors } = useTheme();
+const styles = useStyles();
+
   return <View style={{ gap: 16 }}>{stops.map((stop, index) => <View key={stop.place_id} style={[styles.stop, selectedId === stop.place_id && { borderColor: colors.primary, borderWidth: 2 }]}>
     <Text accessibilityRole="header" style={styles.title}>{index + 1}. {stop.name}</Text>
     {visits?.[String(stop.place_id)] !== undefined && <Text>Посещение подтверждено ✓</Text>}
@@ -26,9 +30,9 @@ export function WalkStopList({ stops, timezone, selectedId, onSelect, onRemove, 
     {renderDetails?.(stop)}
   </View>)}</View>;
 }
-const styles = StyleSheet.create({
-  stop: { padding: 18, gap: 10, backgroundColor: colors.surface, borderRadius: 16, borderWidth: 1, borderColor: colors.border },
-  title: { color: colors.primary, fontSize: 20, fontWeight: '600' },
-  text: { color: colors.secondary, fontSize: 16, lineHeight: 24 },
+function useStyles() { const { colors } = useTheme(); return StyleSheet.create({
+  stop: { padding: 12, gap: 8, backgroundColor: colors.surface, borderRadius: 16, borderWidth: 1, borderColor: colors.border },
+  title: { color: colors.primary, fontSize: 17, fontWeight: '600' },
+  text: { color: colors.secondary, fontSize: 13, lineHeight: 19 },
   warning: { color: colors.accent, fontSize: 15 },
-});
+}); }

@@ -51,7 +51,13 @@ export function decodeQuest(raw: unknown): Quest {
 export function decodeEditor(raw: unknown): Editor {
   return { ...decodeQuest(raw), steps: array(object(raw).steps, value => {
     const s = object(value);
-    return { place_id: integer(s.place_id, 1), clue: text(s.clue), photo_task: text(s.photo_task), reveal_text: text(s.reveal_text) };
+    let custom_point;
+    if (s.custom_point !== undefined) {
+      const p = object(s.custom_point);
+      if (typeof p.lat !== 'number' || !Number.isFinite(p.lat) || Math.abs(p.lat) > 90 || typeof p.lon !== 'number' || !Number.isFinite(p.lon) || Math.abs(p.lon) > 180 || !text(p.name).trim() || [...text(p.name)].length > 120 || s.place_id !== 0) return invalid();
+      custom_point = {name: text(p.name), lat: p.lat, lon: p.lon};
+    }
+    return { place_id: integer(s.place_id, custom_point ? 0 : 1), ...(custom_point ? {custom_point} : {}), clue: text(s.clue), photo_task: text(s.photo_task), reveal_text: text(s.reveal_text) };
   }, 20) };
 }
 export function decodeRun(raw: unknown): Run {
@@ -86,7 +92,7 @@ export function decodeAttempt(raw: unknown): Attempt {
 }
 function decodeStory(raw: unknown): Story {
   const s = object(raw);
-  return { task_id: id(s.task_id), position: integer(s.position, 1), place_id: integer(s.place_id, 1),
+  return { task_id: id(s.task_id), position: integer(s.position, 1), place_id: integer(s.place_id),
     place_name: text(s.place_name), address: text(s.address), text: text(s.text), attempt_id: id(s.attempt_id),
     xp_awarded: xp(s.xp_awarded), links: array(s.links, value => {
       const link = object(value);

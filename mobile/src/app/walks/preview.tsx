@@ -1,6 +1,8 @@
+import {SaveRoute} from '../../walks/saved';
+import { Text, TextInput } from '../../components/ui/ThemedText';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Text, TextInput, View } from 'react-native';
+import { View } from 'react-native';
 import { api, type Place } from '../../api/client';
 import { ApiError } from '../../api/errors';
 import { SectionScreen } from '../../components/SectionScreen';
@@ -125,6 +127,7 @@ function Preview({ variant, request, timezone, onApply, onRebuild }: {
     <WalkVariantCard variant={displayed} title="Ваша прогулка" />
     <Text>{request.travel_mode==='cycling'?'На велосипеде':'Пешком'}{request.max_distance_m!==undefined?` · До ${distance(request.max_distance_m)}`:''}{request.max_stops!==undefined?` · До ${request.max_stops} мест`:''}</Text>
     <Text>Начало по плану — {walkTime(request.start_at, displayedTimezone)}. Время указано для города прогулки.</Text>
+    {!proposal && <SaveRoute request={request} variant={variant} timezone={timezone}/>}
     {!proposal && <StartWalkButton request={request} variant={variant} timezone={timezone}
       disabled={blocked} onRebuild={rebuildNow} onStartingChange={onStartingChange} />}
     <View style={{ flexDirection: 'row', gap: 12 }}>
@@ -134,7 +137,7 @@ function Preview({ variant, request, timezone, onApply, onRebuild }: {
     {view === 'map' && <>
       {shape.incomplete && <Text>Часть пути недоступна. Остановки можно посмотреть на карте и в списке.</Text>}
       <View style={{ height: 440 }}><PlacesMap token={getMapboxToken()} places={places} route={shape.route}
-        position={location.state.status === 'success' ? location.state.fix : null} onSelect={setSelectedId} onShowList={() => setView('list')} /></View>
+        onSelect={setSelectedId} onShowList={() => setView('list')} /></View>
       <AppButton title="Определить моё положение" variant="secondary" onPress={() => void location.locate()} />
       {location.state.status === 'loading' && <Text>Определяем местоположение…</Text>}
       {location.state.status === 'error' && <Text>{location.state.message}</Text>}

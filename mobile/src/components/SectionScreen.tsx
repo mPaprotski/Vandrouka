@@ -1,32 +1,43 @@
+import { useSegments } from 'expo-router';
+import { Text } from './ui/ThemedText';
 import type { ReactNode } from 'react';
-import { ScrollView, StyleSheet, Text } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { colors } from './ui/theme';
+import { useTheme } from './ui/theme';
 
-export function SectionScreen({ title, description, children, city = 'МИНСК' }: {
-  title: string; description?: string; children?: ReactNode; city?: string | null;
+export function SectionScreen({ title, description, children, footer, scroll = true, city = null }: {
+  title: string; description?: string; children?: ReactNode; footer?: ReactNode; scroll?: boolean; city?: string | null;
 }) {
+const styles = useStyles();
+const segments = useSegments();
+
   return (
-    <SafeAreaView edges={['left', 'right']} style={styles.screen}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
+    <SafeAreaView edges={segments[0] === '(tabs)' ? ['top', 'left', 'right'] : ['left', 'right', ...(footer ? ['bottom' as const] : [])]} style={styles.screen}>
+      {scroll ? <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
         {city ? <Text style={styles.city}>{city}</Text> : null}
         <Text accessibilityRole="header" style={styles.title}>{title}</Text>
         {description ? <Text style={styles.description}>{description}</Text> : null}
         {children}
-      </ScrollView>
+      </ScrollView> : <View style={[styles.content, {flex: 1}]}>
+        {city ? <Text style={styles.city}>{city}</Text> : null}
+        <Text accessibilityRole="header" style={styles.title}>{title}</Text>
+        {description ? <Text style={styles.description}>{description}</Text> : null}
+        {children}
+      </View>}
+      {footer && <View style={[styles.content, {paddingTop: 8}]}>{footer}</View>}
     </SafeAreaView>
   );
 }
 
-export const sectionStyles = StyleSheet.create({
+export function useSectionStyles() { const { colors } = useTheme(); return StyleSheet.create({
   note: { color: colors.secondary, fontSize: 14, lineHeight: 22, marginTop: 12 },
-});
+}); }
 
-const styles = StyleSheet.create({
+function useStyles() { const { colors } = useTheme(); return StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
-  content: { padding: 26, gap: 14, maxWidth: 560, width: '100%', alignSelf: 'center' },
-  city: { color: colors.accent, fontSize: 11, letterSpacing: 2 },
-  title: { color: colors.primary, fontSize: 30, fontWeight: '700' },
-  description: { color: colors.secondary, fontSize: 16, lineHeight: 25 },
-});
+  content: { padding: 12, gap: 12, maxWidth: 640, width: '100%', alignSelf: 'center' },
+  city: { color: colors.accent, fontSize: 12, fontWeight: '500', letterSpacing: 1.1 },
+  title: { color: colors.primary, fontSize: 24, lineHeight: 32, fontWeight: '700' },
+  description: { color: colors.secondary, fontSize: 16, lineHeight: 24 },
+}); }
