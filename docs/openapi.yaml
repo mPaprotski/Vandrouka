@@ -3715,6 +3715,16 @@ components:
       - links
       - updated_at
       properties:
+        editorial:
+          type: object
+          required: [story, website, schedule, price, hours_detail, price_detail]
+          properties:
+            story: {type: string}
+            website: {type: string}
+            schedule: {type: string}
+            price: {type: string}
+            hours_detail: {type: string}
+            price_detail: {type: string}
         content:
           $ref: '#/components/schemas/CuratedContent'
         id:

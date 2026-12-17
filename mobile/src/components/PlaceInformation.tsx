@@ -41,11 +41,13 @@ const styles = useStyles();
     </View>
     <View style={styles.panel}>
       <Text accessibilityRole="header" style={styles.heading}>Билеты</Text>
-      {ticketLines(place).map((line, index) => <Text key={index} style={styles.body}>{line}</Text>)}
+      {place.editorial?.price_detail ? <Text style={styles.body}>{place.editorial.price_detail}</Text> : ticketLines(place).map((line, index) => <Text key={index} style={styles.body}>{line}</Text>)}
     </View>
     <View style={styles.panel}>
       <Text accessibilityRole="header" style={styles.heading}>Часы работы</Text>
-      {place.hours_known && place.opening_hours.length > 0
+      {place.editorial
+        ? <Text style={styles.body}>{place.editorial.hours_detail || place.editorial.schedule || 'Круглосуточно'}</Text>
+        : place.hours_known && place.opening_hours.length > 0
         ? weeklyHours(place.opening_hours).map(line => <Text key={line} style={styles.body}>{line}</Text>)
         : <Text style={styles.body}>Расписание неизвестно — уточните перед посещением.</Text>}
       <Text style={styles.note}>Время указано по часовому поясу города{city ? `: ${city.timezone}` : ''}. Перед посещением проверьте актуальность расписания.</Text>

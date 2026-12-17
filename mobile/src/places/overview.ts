@@ -10,7 +10,9 @@ export function shortOverview(summary: string, compact = false, maxChars?: numbe
   if (sentence >= limit * .5) return excerpt.slice(0, sentence + 1);
   return excerpt.slice(0, excerpt.lastIndexOf(' ')).replace(/[,;:]$/, '') + '…';
 }
-export function todayHours(place: Pick<PlaceDetails, 'hours_known' | 'opening_hours' | 'opening_exceptions'>, timezone = 'Europe/Minsk', now = new Date()): string {
+export function todayHours(place: Pick<PlaceDetails, 'hours_known' | 'opening_hours' | 'opening_exceptions' | 'editorial'>, timezone = 'Europe/Minsk', now = new Date()): string {
+  if (place.editorial && !place.editorial.schedule && !place.opening_exceptions.length) return 'Круглосуточно';
+  if (!place.hours_known && place.editorial?.schedule) return place.editorial.schedule;
   let date: string, day: number;
   try {
     const parts = new Intl.DateTimeFormat('en-US', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit', weekday: 'short' }).formatToParts(now);
@@ -24,7 +26,8 @@ export function todayHours(place: Pick<PlaceDetails, 'hours_known' | 'opening_ho
   const intervals = place.opening_hours.filter(item => item.weekday === day).sort((a, b) => a.open_time.localeCompare(b.open_time));
   return intervals.length ? intervals.map(item => `${item.open_time}–${item.close_time}${item.close_time < item.open_time ? ' (+1 день)' : ''}`).join(' · ') : 'Сегодня закрыто';
 }
-export function overviewPrice(place: Pick<PlaceDetails, 'price_known' | 'prices'>): string {
+export function overviewPrice(place: Pick<PlaceDetails, 'price_known' | 'prices' | 'editorial'>): string {
+  if (place.editorial?.price) return place.editorial.price;
   if (!place.price_known || !place.prices.length) return 'Стоимость нужно уточнить';
   const currencies = [...new Set(place.prices.map(price => price.currency))];
   if (place.prices.every(price => price.amount === 0)) return 'Бесплатно';

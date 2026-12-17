@@ -16,6 +16,7 @@ export type OpeningException = { date: string; closed: boolean; open_time: strin
 export type TicketPrice = { kind: string; amount: number; currency: string };
 export type SourceLink = { kind: string; url: string; title: string };
 export type PlaceDetails = Place & {
+  editorial?: {story:string; website:string; schedule:string; price:string; hours_detail:string; price_detail:string};
   visit_minutes: number; hours_known: boolean; price_known: boolean; verified_at: string;
   opening_hours: OpeningHours[]; opening_exceptions: OpeningException[];
   prices: TicketPrice[]; links: SourceLink[];
@@ -129,7 +130,12 @@ function clock(value: unknown): string {
 }
 function details(value: unknown): PlaceDetails {
   const v = object(value);
-  return { ...place(value), visit_minutes: integer(v.visit_minutes, 0), hours_known: boolean(v.hours_known), price_known: boolean(v.price_known), verified_at: text(v.verified_at),
+  const e = v.editorial == null ? undefined : object(v.editorial);
+  const editorial = e && {
+    story: text(e.story), website: text(e.website), schedule: text(e.schedule), price: text(e.price),
+    hours_detail: text(e.hours_detail), price_detail: text(e.price_detail),
+  };
+  return { ...place(value), ...(editorial ? {editorial} : {}), visit_minutes: integer(v.visit_minutes, 0), hours_known: boolean(v.hours_known), price_known: boolean(v.price_known), verified_at: text(v.verified_at),
     opening_hours: array(v.opening_hours, entry => {
       const h = object(entry), weekday = integer(h.weekday, 0);
       if (weekday > 6) return invalid();

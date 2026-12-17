@@ -44,7 +44,9 @@ func enrichCard(place places.Place) places.Place {
 	editorial, found := cards[place.City+"/"+place.Slug]
 	if found {
 		place.Address = editorial.Address
-		place.Summary = editorial.Summary
+		if place.Editorial == nil {
+			place.Summary = editorial.Summary
+		}
 	}
 	// Copy slices because the source catalog may cache its responses.
 	links := make([]places.Link, 0, len(place.Links)+len(editorial.Links))
