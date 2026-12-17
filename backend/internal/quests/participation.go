@@ -39,7 +39,7 @@ func participationProgress(ctx context.Context, db queryRow, actor int64, id str
 		) latest ON true
 		CROSS JOIN LATERAL (
 			SELECT COALESCE(jsonb_agg(jsonb_build_object(
-				'task_id',s.id,'position',s.position,'place_id',s.place_id,'place_name',s.place_name,
+				'task_id',s.id,'position',s.position,'place_id',COALESCE(s.place_id,0),'place_name',s.place_name,
 				'address',s.address,'text',s.reveal_text,'links',s.links,
 				'attempt_id',a.id,'xp_awarded',a.xp_awarded
 			) ORDER BY s.position),'[]'::jsonb) AS items,COALESCE(sum(a.xp_awarded),0) AS xp

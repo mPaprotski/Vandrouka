@@ -111,6 +111,22 @@ func TestPrivatePhotosPostgresIntegration(t *testing.T) {
 		}
 		return p
 	}
+	raw := fixtureImage(t, "jpeg")
+	keyed, e := WithUploadKey(ctx, "2958a7b5-435b-4286-8884-710ce98eb86a", raw)
+	if e != nil {
+		t.Fatal(e)
+	}
+	keyedPhoto, e := service.Upload(keyed, owner, place, bytes.NewReader(raw), "image/jpeg")
+	if e != nil {
+		t.Fatal(e)
+	}
+	replay, e := service.Upload(keyed, owner, place, bytes.NewReader(raw), "image/jpeg")
+	if e != nil || keyedPhoto.ID != replay.ID {
+		t.Fatal("upload did not replay", e)
+	}
+	if e = service.Discard(ctx, owner, keyedPhoto.ID); e != nil {
+		t.Fatal(e)
+	}
 	first := upload()
 	if first.Status != visits.Ready || !objects.has(first.ObjectKey) {
 		t.Fatal("not ready")

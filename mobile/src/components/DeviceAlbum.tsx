@@ -4,9 +4,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
 import { album, albumScope, exportPhoto, type DevicePhoto } from '../album/device';
 import { AppButton } from './ui/AppButton';
-import { colors } from './ui/theme';
+import { useTheme } from './ui/theme';
 
 export function DeviceAlbum({owner, onBack}: {owner: number; onBack?: () => void}) {
+  const styles=useStyles();
   const [photos, setPhotos] = useState<DevicePhoto[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState('');
@@ -19,11 +20,6 @@ export function DeviceAlbum({owner, onBack}: {owner: number; onBack?: () => void
       if (!active) return;
       setPhotos(saved);
       setLoaded(true);
-      for (const photo of saved.filter(p => !p.exported)) {
-        if (!active) return;
-        try { await exportPhoto(owner, photo.uri); } catch { continue; }
-        if (active) setPhotos(items => items.map(p => p.uri === photo.uri ? {...p, exported: true} : p));
-      }
     }
     void read().catch(() => { if (active) setError('Не удалось открыть альбом на устройстве.'); });
     return () => { active = false; };
@@ -52,8 +48,9 @@ export function DeviceAlbum({owner, onBack}: {owner: number; onBack?: () => void
     </View>}
   /></SafeAreaView>;
 }
-const styles = StyleSheet.create({
+function useStyles(){const {colors}=useTheme();return StyleSheet.create({
   screen: {flex:1, backgroundColor:colors.background}, list: {padding:16, gap:12},
   title: {fontSize:26, fontWeight:'700'}, name: {fontSize:19, fontWeight:'600'},
   card: {padding:16, gap:8, borderRadius:16, backgroundColor:colors.surface}, photo:{width:'100%', height:280},
 });
+}

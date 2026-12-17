@@ -368,3 +368,20 @@ func idOrNil(id string) any {
 	}
 	return id
 }
+
+// AttachDelayed is called only after the offline photo, owner and GPS proof
+// are verified. The visit can arrive after a locally completed walk.
+func AttachDelayed(ctx context.Context, tx pgx.Tx, owner int64, id string, place, visit int64, captured time.Time) error {
+	tag, err := tx.Exec(ctx, `UPDATE walk_stops s SET visit_id=COALESCE(s.visit_id,v.id)
+ FROM visits v,walks w WHERE s.walk_id=$1 AND s.user_id=$2 AND s.place_id=$3
+ AND v.id=$4 AND v.user_id=s.user_id AND v.place_id=s.place_id AND v.status='confirmed'
+ AND w.id=s.walk_id AND w.user_id=s.user_id AND $5::timestamptz>=w.started_at-interval '30 seconds'
+ AND (w.finished_at IS NULL OR $5::timestamptz<=w.finished_at+interval '30 seconds')`, id, owner, place, visit, captured)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() != 1 {
+		return ErrConflict
+	}
+	return nil
+}

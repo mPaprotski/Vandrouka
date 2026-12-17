@@ -1,17 +1,26 @@
-import type { PositionFix } from '../location/locate';
+import {useNetInfo} from '@react-native-community/netinfo';
+import {offlineMap} from '../map/offline';
+import { Text } from './ui/ThemedText';
+import { useForegroundLocation } from '../hooks/useForegroundLocation';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Linking, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { MAP_DOCUMENT_ORIGIN, isMapDocumentNavigation, mapDocument, parseMapMessage, placesScript, userLocationScript, walkScript, type MapPlace, type MapStage } from '../map/document';
 import type { MapWalk } from '../walks/geometry';
 import { AppButton } from './ui/AppButton';
-import { EmptyState, ErrorState, LoadingState } from './ui/ContentState';
-import { colors } from './ui/theme';
+import { ErrorState, LoadingState } from './ui/ContentState';
+import { useTheme } from './ui/theme';
 
-export function PlacesMap({ token, places, position, onSelect, onShowList, route, centerRequest = 0 }: {
-  token: string | null; places: readonly MapPlace[]; position: PositionFix | null; onSelect: (id: number) => void; onShowList: () => void;
-  route?: MapWalk; centerRequest?:number;
+function MapContent({ offline, token, places, centerRequest = 0, onSelect, onShowList, route, topInset = 0, onPick }: {
+  offline:boolean; token: string | null; places: readonly MapPlace[]; centerRequest?: number; onSelect: (id: number) => void; onShowList: () => void;
+  route?: MapWalk; topInset?: number; onPick?: (point: {lat: number; lon: number}) => void;
 }) {
+const { colors, dark } = useTheme();
+const styles = useStyles();
+  const { position, state } = useForegroundLocation();
+  const stale = state.status !== 'success';
+  const centered = useRef(0);
+
   // WebView 14 defaults its extra props generic to undefined; specify object for strict TS.
   const webView = useRef<WebView<object>>(null);
   const stage = useRef<MapStage | 'webview' | 'ready'>('webview');
@@ -22,7 +31,7 @@ export function PlacesMap({ token, places, position, onSelect, onShowList, route
   const [phase, setPhase] = useState<'loading' | 'ready' | 'error'>('loading');
   const [message, setMessage] = useState('Не удалось загрузить карту. Проверьте интернет или откройте список мест.');
   const [attempt, setAttempt] = useState(0);
-  const html = useMemo(() => token ? mapDocument(token) : null, [token]);
+  const html = useMemo(() => !offline && token ? mapDocument(token, dark, !!onPick) : offlineMap(dark,!!onPick), [token, dark, onPick, offline]);
   const source = useMemo(() => ({ html: html ?? '', baseUrl: MAP_DOCUMENT_ORIGIN }), [html]);
   function stopTimer() { if (timer.current) clearTimeout(timer.current); timer.current = null; }
   function fail(text: string) { stopTimer(); setMessage(text); setPhase('error'); }
@@ -49,14 +58,15 @@ export function PlacesMap({ token, places, position, onSelect, onShowList, route
   }, [route, places, phase]);
 
   useEffect(() => {
-    if (phase === 'ready') webView.current?.injectJavaScript(userLocationScript(position, !route));
-  }, [position, phase, route]);
+    if (phase === 'ready') webView.current?.injectJavaScript(userLocationScript(position, !route && !onPick, false, stale));
+  }, [position, phase, route, onPick, stale]);
 
   useEffect(() => {
-    if (phase === 'ready' && centerRequest > 0) webView.current?.injectJavaScript(userLocationScript(position, true, true));
-    // Coordinates update independently; recenter only on an explicit request.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [centerRequest, phase]);
+    if (phase === 'ready' && position && centerRequest !== centered.current) {
+      centered.current = centerRequest;
+      webView.current?.injectJavaScript(userLocationScript(position, true, true, stale));
+    }
+  }, [centerRequest, phase, position, stale]);
 
   function openAttribution(url: string) {
     try {
@@ -66,12 +76,6 @@ export function PlacesMap({ token, places, position, onSelect, onShowList, route
       }
     } catch { /* Block unexpected navigation. */ }
   }
-
-  if (!html) return (
-    <View style={styles.fallback}>
-      <EmptyState title="Карта пока недоступна" description="Пока можно выбрать место из списка." action={<AppButton title="Открыть список" onPress={onShowList} />} />
-    </View>
-  );
 
   return (
     <View style={styles.container}>
@@ -96,8 +100,9 @@ export function PlacesMap({ token, places, position, onSelect, onShowList, route
         }}
         onOpenWindow={event => openAttribution(event.nativeEvent.targetUrl)}
         onMessage={event => {
-          const value = parseMapMessage(event.nativeEvent.data, places);
+          const value = parseMapMessage(event.nativeEvent.data, places, !!onPick);
           if (!value) return;
+          if (value.type === 'pick') { onPick?.({lat: value.lat, lon: value.lon}); return; }
           if (value.type === 'progress') { stage.current = value.stage; return; }
           if (value.type === 'tile-status') {
             setTileCode(!value.rendered ? 'MAP_RENDER' : !value.sourceRequested ? 'MAP_SOURCE_START' : !value.sourceLoaded ? 'MAP_SOURCE_PENDING' : 'MAP_TILE_PENDING'); return;
@@ -106,13 +111,13 @@ export function PlacesMap({ token, places, position, onSelect, onShowList, route
             stage.current = 'ready'; stopTimer(); setTiles('ready'); setDiagnostic(undefined); setPhase('ready');
             webView.current?.injectJavaScript(placesScript(places));
             if (route) webView.current?.injectJavaScript(walkScript(route));
-            webView.current?.injectJavaScript(userLocationScript(position, !route)); return;
+            webView.current?.injectJavaScript(userLocationScript(position, !route && !onPick, false, stale)); return;
           }
           if (value.type === 'ready') {
             stage.current = 'ready'; stopTimer(); setDiagnostic(undefined); setPhase('ready');
             webView.current?.injectJavaScript(placesScript(places));
             if (route) webView.current?.injectJavaScript(walkScript(route));
-            webView.current?.injectJavaScript(userLocationScript(position, !route));
+            webView.current?.injectJavaScript(userLocationScript(position, !route && !onPick, false, stale));
             setTiles('loading');
             timer.current = setTimeout(() => {
               setTiles('slow');
@@ -126,11 +131,15 @@ export function PlacesMap({ token, places, position, onSelect, onShowList, route
         onContentProcessDidTerminate={() => fail('Карта была остановлена системой. Попробуйте открыть её снова.')}
         style={styles.webview}
       />
+      {offline && <View pointerEvents="none" style={[styles.tileNotice,{top:topInset+8}]}><Text style={styles.noticeText}>Схема без уличной подложки</Text></View>}
+      {position && stale && phase === 'ready' && <View pointerEvents="none" style={[styles.tileNotice, { top: topInset + 60 }]}>
+        <Text style={styles.noticeText}>Последнее известное положение · {new Date(position.timestamp).toLocaleString('ru-RU')}</Text>
+      </View>}
       {route && phase === 'ready' && <View style={styles.walkControls}>
         <AppButton title="Весь маршрут" variant="secondary" onPress={() => webView.current?.injectJavaScript('window.fitWalk && window.fitWalk(); true;')} />
-        {position && <AppButton title="Моё положение" variant="secondary" onPress={() => webView.current?.injectJavaScript(userLocationScript(position, true, true))} />}
+        {position && <AppButton title="Моё положение" variant="secondary" onPress={() => webView.current?.injectJavaScript(userLocationScript(position, true, true, stale))} />}
       </View>}
-      {phase === 'ready' && tiles !== 'ready' && <View style={styles.tileNotice} accessibilityLiveRegion="polite">
+      {phase === 'ready' && tiles !== 'ready' && <View style={[styles.tileNotice, { top: topInset + 12 }]} accessibilityLiveRegion="polite">
         {tiles === 'loading' && <ActivityIndicator color={colors.primary} />}
         <Text style={styles.noticeText}>{tiles === 'slow' ? `Подложка карты не загрузилась. Можно выбрать маркер или открыть список. Код: ${tileCode}` : 'Загружаем подложку карты…'}</Text>
       </View>}
@@ -144,13 +153,21 @@ export function PlacesMap({ token, places, position, onSelect, onShowList, route
   );
 }
 
-const styles = StyleSheet.create({
+function useStyles() { const { colors } = useTheme(); return StyleSheet.create({
   walkControls: { position: 'absolute', bottom: 12, left: 12, right: 12, gap: 8 },
   container: { flex: 1, backgroundColor: colors.background },
   webview: { flex: 1, backgroundColor: colors.background },
-  fallback: { flex:1, justifyContent:'center', padding: 22 },
+  fallback: { flex: 1, padding: 22, paddingTop: 140, paddingBottom: 140, justifyContent: 'center' },
   tileNotice: { position: 'absolute', top: 12, left: 12, right: 60, borderRadius: 12, backgroundColor: colors.surface, padding: 12, flexDirection: 'row', gap: 10 },
   noticeText: { flex: 1, color: colors.secondary, fontSize: 13 },
   loadingOverlay: { backgroundColor: 'transparent', justifyContent: 'flex-end' },
   overlay: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: colors.background, padding: 22, justifyContent: 'center', gap: 14 },
-});
+}); }
+
+// A style change starts a fresh map lifecycle, including loading and bridge state.
+export function PlacesMap(props: Omit<Parameters<typeof MapContent>[0],'offline'>) {
+  const { dark } = useTheme();
+  const net=useNetInfo();
+  const offline=!props.token||net.isConnected===false||net.isInternetReachable===false;
+  return <MapContent offline={offline} key={String(dark)+String(offline)} {...props} />;
+}

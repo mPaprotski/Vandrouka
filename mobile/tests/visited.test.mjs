@@ -25,3 +25,14 @@ test('fresh load after confirmation or account change derives state from that ac
  assert.deepEqual([...await loadVisitedPlaces(async()=>page([10]),signal)],[10]);
  assert.deepEqual([...await loadVisitedPlaces(async()=>page([20]),signal)],[20]);
 });
+
+test('photo atlas only publishes complete owner-specific photos and keeps the newest available photograph', async () => {
+ const { loadVisitAtlas } = await import('../src/exploration/visited.ts');
+ const signal = new AbortController().signal;
+ const atlas = await loadVisitAtlas(async cursor => cursor ? {visits:[{place_id:1,photo_id:'old'},{place_id:2,photo_id:'second'}],next_cursor:null} : {visits:[{place_id:1,photo_id:'new'},{place_id:3,photo_id:null}],next_cursor:'next'}, signal);
+ assert.deepEqual([...atlas.ids],[1,3,2]);
+ assert.deepEqual([...atlas.photos],[[1,'new'],[2,'second']]);
+ const nextOwner = await loadVisitAtlas(async()=>({visits:[],next_cursor:null}),signal);
+ assert.equal(nextOwner.photos.size,0);
+ await assert.rejects(loadVisitAtlas(async cursor=>{if(cursor)throw Error('offline');return {visits:[{place_id:1,photo_id:'private'}],next_cursor:'next'};},signal),/offline/);
+});

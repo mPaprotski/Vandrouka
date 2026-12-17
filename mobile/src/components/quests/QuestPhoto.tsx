@@ -5,9 +5,11 @@ import { privatePhotoDataUri } from '../../history/photo';
 import { usePrivateResource } from '../../hooks/usePrivateResource';
 import type { QuestScope } from '../../quests/requests';
 import { ErrorState, LoadingState } from '../ui/ContentState';
-import { questStyles } from './QuestUI';
+import { useQuestStyles } from './QuestUI';
 
 export function QuestPhoto({ id, scope, onReady }: { id: string; scope: QuestScope; onReady?: (ready: boolean) => void }) {
+ const questStyles = useQuestStyles();
+
   const [failed, setFailed] = useState(false);
   const load = useCallback(async (signal: AbortSignal) => {
     const blob = await scope.withAccess(auth => api.quests.photo(id, auth), signal);

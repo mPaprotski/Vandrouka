@@ -10,16 +10,16 @@ function Join({ scope }: { scope: QuestScope }) {
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
   const joining = useQuestAction();
-  return <QuestScreen title="Вход в квест" description="Организатор даст вам код прогулки.">
+  return <QuestScreen title="Вход в квест" description="Организатор даст вам код прогулки." footer={<AppButton title="Присоединиться" loading={joining.busy} disabled={!/^[A-HJ-NP-Z2-9]{8}$/.test(code) || !name.trim()}
+      onPress={() => void joining.run(async signal => {
+        const result = await scope.withAccess(auth => api.quests.join(code, name.trim(), auth), signal);
+        if (!signal.aborted) router.replace({ pathname: '/quests/play/[participationId]', params: { participationId: result.id } });
+      })} />}>
     <QuestField label="Код прогулки" value={code} onChangeText={text => setCode(text.replace(/\s+/g, '').toUpperCase())}
       autoCapitalize="characters" autoCorrect={false} maxLength={8} />
     <QuestField label="Имя для группы" value={name} onChangeText={setName} maxLength={60} />
     <QuestError error={joining.error} />
-    <AppButton title="Присоединиться" loading={joining.busy} disabled={!/^[A-HJ-NP-Z2-9]{8}$/.test(code) || !name.trim()}
-      onPress={() => void joining.run(async signal => {
-        const result = await scope.withAccess(auth => api.quests.join(code, name.trim(), auth), signal);
-        if (!signal.aborted) router.replace({ pathname: '/quests/play/[participationId]', params: { participationId: result.id } });
-      })} />
+
   </QuestScreen>;
 }
 

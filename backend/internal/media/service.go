@@ -54,14 +54,14 @@ func (s *Service) Upload(ctx context.Context, owner, place int64, reader io.Read
 	if err != nil {
 		return visits.Photo{}, err
 	}
+	if photo.Status == visits.Ready {
+		return photo, nil
+	}
 	return s.store(ctx, owner, photo.ID, cleaned)
 }
 
-// PrepareQuest requires an anonymizer before accepting any quest photo.
+// PrepareQuest validates and strips metadata just like a visit upload.
 func (s *Service) PrepareQuest(ctx context.Context, reader io.Reader, mime string) (Image, error) {
-	if s.Anonymizer == nil {
-		return Image{}, ErrAnonymizerUnavailable
-	}
 	return s.prepare(ctx, reader, mime)
 }
 
@@ -163,7 +163,6 @@ func (s *Service) Cleanup(ctx context.Context) error {
 	return s.Repository.Cleanup(ctx, now, now.Add(-24*time.Hour), s.Objects.Delete)
 }
 
-// PrepareCapture applies the same sanitization and configured face anonymization as ordinary visit photos.
 func (s *Service) PrepareCapture(ctx context.Context, reader io.Reader, mime string) (Image, error) {
 	return s.prepare(ctx, reader, mime)
 }

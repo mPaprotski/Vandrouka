@@ -1,9 +1,10 @@
+import { Text } from '../../../../components/ui/ThemedText';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Alert, Platform, Text } from 'react-native';
+import { Alert, Platform } from 'react-native';
 import { api } from '../../../../api/client';
 import { QuestStory } from '../../../../components/quests/QuestStory';
-import { QuestError, QuestGate, QuestLoad, QuestPanel, QuestScreen, questStyles } from '../../../../components/quests/QuestUI';
+import { QuestError, QuestGate, QuestLoad, QuestPanel, QuestScreen, useQuestStyles } from '../../../../components/quests/QuestUI';
 import { AppButton } from '../../../../components/ui/AppButton';
 import { getApiBaseUrl } from '../../../../config/api';
 import { historyDate } from '../../../../history/photo';
@@ -16,6 +17,8 @@ const polling = (result: QuestProgress) =>
   result.status === 'waiting' || result.review_pending === true || result.current_attempt?.status === 'pending_review' || result.current_attempt?.uploading === true;
 
 function Play({ scope, id }: { scope: QuestScope; id: string }) {
+ const questStyles = useQuestStyles();
+
   const fetchProgress = useCallback((signal: AbortSignal) => scope.withAccess(auth => api.quests.progress(id, auth), signal), [scope, id]);
   const { data, error, refresh, busy } = useQuestRead(fetchProgress, polling);
   const [seen, setSeen] = useState(0);

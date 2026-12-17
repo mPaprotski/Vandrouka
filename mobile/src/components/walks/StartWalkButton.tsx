@@ -1,5 +1,9 @@
+import {ApiError} from '../../api/errors';
+import {walkNeedsSync} from '../../walks/session';
+import NetInfo from '@react-native-community/netinfo';
+import { Text } from '../ui/ThemedText';
 import { useCallback, useRef, useState } from 'react';
-import { Text } from 'react-native';
+
 import { router, useFocusEffect } from 'expo-router';
 import * as Crypto from 'expo-crypto';
 import { useSession } from '../../auth/SessionProvider';
@@ -48,7 +52,15 @@ export function StartWalkButton({ request, variant, timezone, disabled, onRebuil
     starting.current = true;
     setBusy(true); setMessage(''); onStartingChange(true);
     try {
-      const old = await syncWalk(owner, controller);
+      const network = await NetInfo.fetch();
+      const local = () => walkStorage(owner).read();
+      const old = network.isConnected===false || network.isInternetReachable===false
+        ? await local()
+        : await syncWalk(owner, controller).catch(error=>{
+          if(error instanceof ApiError && ['network','timeout'].includes(error.kind))return local();
+          throw error;
+        });
+      if(old?.status==='finished' && walkNeedsSync(old))throw Error('Сначала синхронизируйте предыдущую прогулку.');
       if (!canContinue()) return;
       if (old && old.status !== 'finished') { router.push('/walks/active'); return; }
       // Synchronization can take long enough to make a previously fresh plan stale.

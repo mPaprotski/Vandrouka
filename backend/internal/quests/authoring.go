@@ -38,14 +38,14 @@ func loadEditor(ctx context.Context, tx pgx.Tx, owner int64, id string, write bo
 	if err != nil {
 		return Editor{}, err
 	}
-	rows, err := tx.Query(ctx, `SELECT place_id,clue,photo_task,reveal_text FROM quest_steps
+	rows, err := tx.Query(ctx, `SELECT COALESCE(place_id,0),clue,photo_task,reveal_text,custom_point FROM quest_steps
 		WHERE quest_id=$1 ORDER BY position`, id)
 	if err != nil {
 		return Editor{}, err
 	}
 	steps, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Step, error) {
 		var s Step
-		err := row.Scan(&s.PlaceID, &s.Clue, &s.PhotoTask, &s.RevealText)
+		err := row.Scan(&s.PlaceID, &s.Clue, &s.PhotoTask, &s.RevealText, &s.CustomPoint)
 		return s, err
 	})
 	if steps == nil {
@@ -61,9 +61,11 @@ func (p Postgres) Get(ctx context.Context, owner int64, id string) (Editor, erro
 }
 
 func validatePlaces(ctx context.Context, tx pgx.Tx, city int64, steps []Step) error {
-	ids := make([]int64, len(steps))
-	for i, s := range steps {
-		ids[i] = s.PlaceID
+	ids := make([]int64, 0, len(steps))
+	for _, s := range steps {
+		if s.CustomPoint == nil {
+			ids = append(ids, s.PlaceID)
+		}
 	}
 	var count int
 	err := tx.QueryRow(ctx, `SELECT count(*) FROM (
@@ -99,8 +101,8 @@ func (p Postgres) Save(ctx context.Context, owner int64, id string, input SaveIn
 			return Editor{}, err
 		}
 		for i, s := range draft.Steps {
-			if _, err := tx.Exec(ctx, `INSERT INTO quest_steps(quest_id,position,place_id,clue,photo_task,reveal_text)
-				VALUES($1,$2,$3,$4,$5,$6)`, id, i+1, s.PlaceID, s.Clue, s.PhotoTask, s.RevealText); err != nil {
+			if _, err := tx.Exec(ctx, `INSERT INTO quest_steps(quest_id,position,place_id,clue,photo_task,reveal_text,custom_point)
+ VALUES($1,$2,NULLIF($3,0),$4,$5,$6,$7)`, id, i+1, s.PlaceID, s.Clue, s.PhotoTask, s.RevealText, s.CustomPoint); err != nil {
 				return Editor{}, err
 			}
 		}

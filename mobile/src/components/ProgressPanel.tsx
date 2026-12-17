@@ -1,17 +1,20 @@
+import { Text } from './ui/ThemedText';
 import {useCallback} from 'react';
-import {StyleSheet,Text,View} from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import {api} from '../api/client';
 import type {SessionController} from '../auth/session';
-import {usePrivateResource} from '../hooks/usePrivateResource';
+import {useCachedResource} from '../storage/useCachedResource';
 import {progressPercent} from '../progress/presentation';
 import {AppButton} from './ui/AppButton';
 import {ErrorState,LoadingState} from './ui/ContentState';
-import {colors} from './ui/theme';
+import { useTheme } from './ui/theme';
 
 export function ProgressPanel({owner,session}:{owner:number;session:SessionController}){
+const styles = useStyles();
+
  const load=useCallback((signal:AbortSignal)=>session.withAccess(token=>api.getProgress(token,{signal}),owner),[owner,session]);
- const {state,retry}=usePrivateResource(load);
- if((state.status==='loading'||state.status==='idle'))return <LoadingState message="Загружаем ваш прогресс…" />;
+ const {state,retry}=useCachedResource(owner,'progress',load);
+ if((state.status==='loading'))return <LoadingState message="Загружаем ваш прогресс…" />;
  if(state.status==='error')return <ErrorState message={state.message} requestId={state.requestId} onRetry={retry} />;
  const p=state.data,percent=progressPercent(p);
  return <View style={styles.panel}>
@@ -24,4 +27,4 @@ export function ProgressPanel({owner,session}:{owner:number;session:SessionContr
   <AppButton title="Обновить прогресс" variant="secondary" onPress={retry} />
  </View>;
 }
-const styles=StyleSheet.create({panel:{gap:12,padding:20,borderRadius:18,borderWidth:1,borderColor:colors.border,backgroundColor:colors.surface},title:{fontSize:24,fontWeight:'700',color:colors.primary},xp:{fontSize:30,fontWeight:'600',color:colors.primary},note:{fontSize:15,lineHeight:23,color:colors.secondary},track:{height:12,overflow:'hidden',borderRadius:6,backgroundColor:colors.border},fill:{height:'100%',backgroundColor:colors.primary,borderRadius:6}});
+function useStyles() { const { colors } = useTheme(); return StyleSheet.create({panel:{gap:12,padding: 12,borderRadius:18,borderWidth:1,borderColor:colors.border,backgroundColor:colors.surface},title:{fontSize:24,fontWeight:'700',color:colors.primary},xp:{fontSize: 24,fontWeight:'600',color:colors.primary},note:{fontSize:15,lineHeight:23,color:colors.secondary},track:{height:8,overflow:'hidden',borderRadius:6,backgroundColor:colors.border},fill:{height:'100%',backgroundColor:colors.accent,borderRadius:6}}); }

@@ -1,10 +1,11 @@
+import { Text } from '../../../../components/ui/ThemedText';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, AppState, Image, Linking, Platform, Text } from 'react-native';
+import { Alert, AppState, Image, Linking, Platform } from 'react-native';
 import { api, ApiError } from '../../../../api/client';
 import { QuestPhoto } from '../../../../components/quests/QuestPhoto';
-import { QuestError, QuestGate, QuestLoad, QuestScreen, questStyles } from '../../../../components/quests/QuestUI';
+import { QuestError, QuestGate, QuestLoad, QuestScreen, useQuestStyles } from '../../../../components/quests/QuestUI';
 import { AppButton } from '../../../../components/ui/AppButton';
 import { LoadingState } from '../../../../components/ui/ContentState';
 import { getApiBaseUrl } from '../../../../config/api';
@@ -24,6 +25,8 @@ const working: Record<Work, string> = {
 };
 
 function Capture({ scope, id }: { scope: QuestScope; id: string }) {
+ const questStyles = useQuestStyles();
+
   const store = useMemo(() => questDraftStorage(getApiBaseUrl(), scope.owner, id), [scope.owner, id]);
   const flow = useMemo(() => captureFlow(scope, id, store), [scope, id, store]);
   const load = useCallback((signal: AbortSignal) => scope.withAccess(auth => api.quests.progress(id, auth), signal), [scope, id]);
@@ -160,6 +163,7 @@ function Capture({ scope, id }: { scope: QuestScope; id: string }) {
 
   return <QuestScreen title={task ? `Фото · этап ${task.position}` : 'Фото задания'}
     description={task?.photo_task}>
+    <Text style={questStyles.note}>Проверяющий увидит фото без размытия лиц. Снимайте задание без посторонних людей в кадре.</Text>
     {!progress.data && !local.photo && !record?.submission && <QuestLoad error={progress.error} retry={progress.refresh} />}
     {restoring && <LoadingState message="Ищем сохранённый снимок…" />}
     <QuestError error={storageError ?? error ?? (record && progress.error)} />

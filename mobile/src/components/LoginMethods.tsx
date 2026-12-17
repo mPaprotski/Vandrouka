@@ -1,6 +1,7 @@
+import { Text } from './ui/ThemedText';
 import {router,useFocusEffect} from 'expo-router';
 import {useCallback,useState} from 'react';
-import {Text,View} from 'react-native';
+import { View } from 'react-native';
 import {api} from '../api/client';
 import {useSession} from '../auth/SessionProvider';
 import {beginOAuth} from '../auth/oauth-flow';
@@ -24,7 +25,6 @@ export function LoginMethods(){
   finally{setBusy(false);}
  }
  return <View style={{gap:12}}>
-  <Text accessibilityRole="header">Способы входа</Text>
   {methods&&!methods.password&&<Text>Для подключения нового способа входа войдите заново через подключённый аккаунт. Подключение доступно в течение пяти минут после входа.</Text>}
   {methods?.password&&<PasswordInput label="Текущий пароль для подключения нового способа входа" value={password} onChangeText={setPassword} editable={!busy}/>}
   {methods&&(['google','yandex'] as const).map(p=><View key={p} style={{gap:8}}>

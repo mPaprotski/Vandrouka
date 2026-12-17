@@ -298,4 +298,25 @@ func TestConfirmationPostgresIntegration(t *testing.T) {
 	if total != 100 {
 		t.Fatal("first-place race", total)
 	}
+
+	offline := input(photo(owner, true))
+	captured := now.Add(-3 * time.Hour)
+	offline.CapturedAt = &captured
+	offline.Location.ObservedAt = captured
+	uid := uuid.NewString()
+	if _, e := confirm(uid, offline); !errors.Is(e, ErrInvalid) {
+		t.Fatal("unbound proof", e)
+	}
+	_, err = pool.Exec(ctx, "UPDATE visit_photos SET client_upload_id=$1 WHERE id=$2", uid, offline.PhotoID)
+	must(err)
+	delayed, e := confirm(uid, offline)
+	must(e)
+	if delayed.Visit.Status != Confirmed {
+		t.Fatal(delayed)
+	}
+	repeat, e := s.Confirm(ctx, owner, place, uid, offline, now.Add(27*time.Hour))
+	must(e)
+	if !repeat.Replay {
+		t.Fatal("late replay")
+	}
 }

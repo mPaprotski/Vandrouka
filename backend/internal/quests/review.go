@@ -95,15 +95,23 @@ func (p Postgres) Review(ctx context.Context, organizer int64, id string, input 
 func acceptAttempt(ctx context.Context, tx pgx.Tx, owner int64, id string, a lockedAttempt, now time.Time) error {
 	// GPS was validated at submission. Use the stored evidence and preserve
 	// the ordinary first-visit reward ledger inside this transaction.
-	result, err := visits.RecordQuestVisit(ctx, tx, visits.QuestEvidence{
-		Owner: owner, Place: a.PlaceID, PhotoID: *a.PhotoID, RequestHash: a.SubmissionHash,
-		ObservedAt: *a.ObservedAt, DistanceM: *a.Distance, AccuracyM: *a.Accuracy,
-	}, now)
-	if err != nil {
-		return err
+	var visitID any
+	xp := 0
+	var err error
+	if a.PlaceID != 0 {
+		result, recordErr := visits.RecordQuestVisit(ctx, tx, visits.QuestEvidence{
+			Owner: owner, Place: a.PlaceID, PhotoID: *a.PhotoID, RequestHash: a.SubmissionHash,
+			ObservedAt: *a.ObservedAt, DistanceM: *a.Distance, AccuracyM: *a.Accuracy,
+		}, now)
+		if recordErr != nil {
+			return recordErr
+		}
+		visitID = result.Visit.ID
+		xp = result.XPAwarded
 	}
+	// A private custom point completes the quest step but is not a public catalog visit.
 	if _, err = tx.Exec(ctx, `UPDATE quest_attempts SET status='accepted',revision=revision+1,
-		reviewed_at=$2,visit_id=$3,xp_awarded=$4,photo_expires_at=NULL WHERE id=$1`, id, now, result.Visit.ID, result.XPAwarded); err != nil {
+		reviewed_at=$2,visit_id=$3,xp_awarded=$4,photo_expires_at=NULL WHERE id=$1`, id, now, visitID, xp); err != nil {
 		return err
 	}
 	_, err = tx.Exec(ctx, `UPDATE quest_participations p SET

@@ -295,4 +295,39 @@ func TestBrowserOAuthLoginPostgres(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("native Google verifies nonce, consumes attempt and keeps existing user", func(t *testing.T) {
+		t.Setenv("GOOGLE_NATIVE_CLIENT_IDS", "android-client")
+		h := newHandler()
+		begin := request(h, "POST", prefix+"attempts", fmt.Sprintf(`{"provider":"google","challenge":%q}`, hex.EncodeToString(challenge[:])), nil)
+		var a oauthlogin.Attempt
+		if json.Unmarshal(begin.Body.Bytes(), &a) != nil || a.GoogleClientID != "GOOGLE-client" {
+			t.Fatal(begin.Body.String())
+		}
+		exchange := func(nonce string) *httptest.ResponseRecorder {
+			raw, _ := json.Marshal(map[string]any{"iss": "https://accounts.google.com", "aud": a.GoogleClientID, "azp": "android-client", "exp": time.Now().Add(time.Hour).Unix(), "iat": time.Now().Unix(), "sub": tag, "email": googleEmail, "email_verified": true, "nonce": nonce})
+			signed, err := signer.Sign(raw)
+			if err != nil {
+				t.Fatal(err)
+			}
+			jwt, err := signed.CompactSerialize()
+			if err != nil {
+				t.Fatal(err)
+			}
+			return request(h, "POST", prefix+"google-native", fmt.Sprintf(`{"attempt_id":%q,"device_secret":%q,"id_token":%q}`, a.ID, device, jwt), nil)
+		}
+		if exchange("wrong").Code == 200 {
+			t.Fatal("wrong nonce accepted")
+		}
+		result := exchange(a.ID)
+		var out struct{ Code string }
+		if result.Code != 200 || json.Unmarshal(result.Body.Bytes(), &out) != nil || exchange(a.ID).Code != 401 {
+			t.Fatal(result.Code, result.Body.String())
+		}
+		done := request(h, "POST", prefix+"complete", fmt.Sprintf(`{"attempt_id":%q,"device_secret":%q,"code":%q}`, a.ID, device, out.Code), nil)
+		var login auth.LoginResult
+		if done.Code != 200 || json.Unmarshal(done.Body.Bytes(), &login) != nil || login.User.ID != owner {
+			t.Fatal("native login failed", done.Code)
+		}
+	})
 }

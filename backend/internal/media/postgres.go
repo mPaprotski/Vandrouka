@@ -30,6 +30,9 @@ func (p Postgres) Create(ctx context.Context, owner, place int64, mime string) (
 	if mime == "image/png" {
 		extension = ".png"
 	}
+	if upload, ok := ctx.Value(uploadKey{}).(uploadIdentity); ok {
+		return p.reserve(ctx, owner, place, extension, upload)
+	}
 	return scanPhoto(p.Pool.QueryRow(ctx, `WITH new_id AS (SELECT gen_random_uuid() AS id)
  INSERT INTO visit_photos(id,user_id,place_id,object_key,upload_expires_at)
  SELECT new_id.id,$1,p.id,'visit-photos/'||new_id.id::text||$3,NOW()+INTERVAL '15 minutes'

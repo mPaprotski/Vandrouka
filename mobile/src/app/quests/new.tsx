@@ -12,17 +12,17 @@ function NewQuest({ scope }: { scope: QuestScope }) {
   const [cityID, setCityID] = useState<number>();
   const action = useQuestAction();
   const chosen = cityID ?? (data?.length === 1 ? data[0].id : undefined);
-  return <QuestScreen title="Новый квест" description="Выберите город, в котором проходит прогулка.">
-    {!data ? <QuestLoad error={error} retry={refresh} /> : data.map(city =>
-      <AppButton key={city.id} title={city.name} variant={chosen === city.id ? 'primary' : 'secondary'}
-        disabled={action.busy} onPress={() => setCityID(city.id)} />)}
-    <QuestError error={action.error} />
-    <AppButton title="Создать черновик" disabled={chosen === undefined} loading={action.busy}
+  return <QuestScreen title="Новый квест" description="Выберите город, в котором проходит прогулка." footer={<AppButton title="Создать черновик" disabled={chosen === undefined} loading={action.busy}
       onPress={() => void action.run(async signal => {
         if (chosen === undefined) return;
         const draft = await scope.withAccess(auth => api.quests.create(chosen, auth), signal);
         if (!signal.aborted) router.replace({ pathname: '/quests/edit/[questId]', params: { questId: draft.id } });
-      })} />
+      })} />}>
+    {!data ? <QuestLoad error={error} retry={refresh} /> : data.map(city =>
+      <AppButton key={city.id} title={city.name} variant={chosen === city.id ? 'primary' : 'secondary'}
+        disabled={action.busy} onPress={() => setCityID(city.id)} />)}
+    <QuestError error={action.error} />
+
   </QuestScreen>;
 }
 export default function NewQuestScreen() {

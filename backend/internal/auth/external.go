@@ -66,13 +66,23 @@ func ResolveExternalLogin(ctx context.Context, tx pgx.Tx, id ExternalIdentity, r
 		ON CONFLICT (email) DO NOTHING RETURNING id, email, created_at`, email).
 		Scan(&user.ID, &user.Email, &user.CreatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return User{}, ErrExternalLinkRequired
+		// Both supported providers return a verified email. If the user already
+		// has a password account with that address, attach the provider identity
+		// on the first OAuth login so subsequent logins work normally.
+		err = tx.QueryRow(ctx, `SELECT id, email, created_at FROM users WHERE email=$1 FOR KEY SHARE`, email).
+			Scan(&user.ID, &user.Email, &user.CreatedAt)
+		if err != nil {
+			return User{}, err
+		}
 	}
 	if err != nil {
 		return User{}, err
 	}
-	_, err = tx.Exec(ctx, `INSERT INTO user_external_identities(user_id, provider, subject, last_login_at)
-		VALUES ($1,$2,$3,clock_timestamp())`, user.ID, id.Provider, id.Subject)
+	tag, err := tx.Exec(ctx, `INSERT INTO user_external_identities(user_id, provider, subject, last_login_at)
+		VALUES ($1,$2,$3,clock_timestamp()) ON CONFLICT DO NOTHING`, user.ID, id.Provider, id.Subject)
+	if err == nil && tag.RowsAffected() != 1 {
+		return User{}, ErrExternalLinkRequired
+	}
 	return user, err
 }
 

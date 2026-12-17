@@ -50,7 +50,11 @@ func oauthJSON(w http.ResponseWriter, r *http.Request, target any) bool {
 		Error(w, 415, "unsupported_media_type", "Требуется application/json")
 		return false
 	}
-	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
+	limit := int64(4096)
+	if r.URL.Path == "/v1/auth/oauth/google-native" {
+		limit = 9000
+	}
+	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
 	d.DisallowUnknownFields()
 	var extra any
 	if d.Decode(target) != nil || d.Decode(&extra) != io.EOF {
@@ -77,6 +81,27 @@ func RegisterOAuthLogin(r chi.Router, s *oauthlogin.Service) {
 		})
 	})
 
+	r.Post("/v1/auth/oauth/google-native", func(w http.ResponseWriter, r *http.Request) {
+		host, _, _ := net.SplitHostPort(r.RemoteAddr)
+		if !limits.allow("google-native:"+host, 10) {
+			limitedAuth(w)
+			return
+		}
+		var in struct {
+			ID     string `json:"attempt_id"`
+			Token  string `json:"id_token"`
+			Secret string `json:"device_secret"`
+		}
+		if !oauthJSON(w, r, &in) {
+			return
+		}
+		code, err := s.NativeGoogle(r.Context(), in.ID, in.Token, in.Secret)
+		if err != nil {
+			oauthFailure(w, err)
+			return
+		}
+		JSON(w, 200, map[string]string{"code": code})
+	})
 	r.Get("/v1/me/login-methods", func(w http.ResponseWriter, r *http.Request) {
 		m, err := s.Methods(r.Context(), strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
 		if err != nil {

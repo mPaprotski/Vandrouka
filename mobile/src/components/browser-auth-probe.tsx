@@ -1,12 +1,15 @@
+import { Text } from './ui/ThemedText';
 import * as Crypto from 'expo-crypto';
 import { useRef, useState } from 'react';
-import { Linking, Text } from 'react-native';
+import { Linking } from 'react-native';
 import { createBrowserProbe } from '../auth/browser-probe';
 import type { ProbeAttempt } from '../auth/browser-probe';
-import { SectionScreen, sectionStyles } from './SectionScreen';
+import { SectionScreen, useSectionStyles } from './SectionScreen';
 import { AppButton } from './ui/AppButton';
 
 export function BrowserAuthProbe({ origin }: { origin: string }) {
+const sectionStyles = useSectionStyles();
+
   const [message, setMessage] = useState('Выберите провайдера для проверки.');
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState(false);

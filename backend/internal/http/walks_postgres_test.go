@@ -78,6 +78,8 @@ func TestWalkDiaryPostgresLifecycle(t *testing.T) {
 	r := chi.NewRouter()
 	r.Use(AuthResponses(15 * time.Second))
 	RegisterWalks(r, accounts, walks.Postgres{Pool: pool})
+	RegisterSavedRoutes(r, accounts, pool)
+	RegisterSyncManifest(r, accounts, pool)
 	confirmations, err := visits.New(visits.Postgres{Pool: pool}, visits.DefaultPolicy())
 	must(err)
 	RegisterVisits(r, accounts, confirmations)
@@ -126,6 +128,16 @@ func TestWalkDiaryPostgresLifecycle(t *testing.T) {
 	must(err)
 	rawVariant, err := json.Marshal(variant)
 	must(err)
+	saved := savedRoute{Key: strings.Repeat("b", 64), Request: rawPlan, Variant: rawVariant, Timezone: "Europe/Minsk"}
+	const savedPath = "/v1/me/saved-routes"
+	do(owner, "POST", savedPath, saved, "", 204)
+	do(owner, "POST", savedPath, saved, "", 204)
+	if len(walkHTTPResult[[]savedRoute](t, do(other, "GET", savedPath, nil, "", 200))) != 0 {
+		t.Fatal("cross-account route")
+	}
+	if len(walkHTTPResult[[]savedRoute](t, do(owner, "GET", savedPath, nil, "", 200))) != 1 {
+		t.Fatal("duplicate route")
+	}
 	create := walks.Create{ID: uuid.NewString(), Request: rawPlan, Variant: rawVariant, StartedAt: now.Add(-time.Minute)}
 	// Concurrent retries create one account-owned route snapshot.
 	responses := make(chan *httptest.ResponseRecorder, 2)
@@ -198,6 +210,15 @@ func TestWalkDiaryPostgresLifecycle(t *testing.T) {
 	finish := act("finish")
 	walk = walkHTTPResult[walks.Walk](t, do(owner, "POST", path+"/actions", finish, "", 200))
 	do(owner, "POST", path+"/actions", finish, "", 200)
+	// A late upload should still count for the walk in which the image was captured.
+	delayed := input(places[0], create.ID)
+	captured := delayed.Location.ObservedAt
+	delayed.CapturedAt = &captured
+	offlineKey := uuid.NewString()
+	_, err = pool.Exec(ctx, "UPDATE visit_photos SET client_upload_id=$1 WHERE id=$2", offlineKey, delayed.PhotoID)
+	must(err)
+	do(owner, "POST", visitPath(places[0]), delayed, offlineKey, 201)
+	do(owner, "POST", visitPath(places[0]), delayed, offlineKey, 200)
 	if walk.Revision != 4 || !walk.Stops[0].Completed || !walk.Stops[1].Completed || *walk.Stops[1].VisitID != ordinary.Visit.ID {
 		t.Fatal(walk)
 	}
@@ -218,7 +239,24 @@ func TestWalkDiaryPostgresLifecycle(t *testing.T) {
 	if currentResponse.Walk != nil {
 		t.Fatal("finished walk is current")
 	}
+	manifest := func(actor auth.LoginResult) map[string]string {
+		response := do(actor, "GET", "/v1/me/sync", nil, "", 200)
+		snapshot := walkHTTPResult[struct {
+			Walks map[string]string `json:"walks"`
+		}](t, response)
+		return snapshot.Walks
+	}
+	if len(manifest(other)) != 0 {
+		t.Fatal("walk manifest crossed accounts")
+	}
+	stamp := manifest(owner)[create.ID]
+	if stamp == "" {
+		t.Fatal("missing walk manifest")
+	}
 	must((history.Postgres{Pool: pool}).Hide(ctx, owner.User.ID, result.Visit.ID))
+	if manifest(owner)[create.ID] == stamp {
+		t.Fatal("hidden visit did not invalidate diary")
+	}
 	hidden := walkHTTPResult[walks.Walk](t, do(owner, "GET", path, nil, "", 200)).Stops[0]
 	if !hidden.Completed || hidden.VisitID != nil || hidden.PhotoID != nil || hidden.ConfirmedAt != nil {
 		t.Fatal("hidden visit leaked", hidden)

@@ -1,9 +1,12 @@
+import { Text } from '../../../components/ui/ThemedText';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Alert, Text, View } from 'react-native';
+import { Alert, View } from 'react-native';
 import { api } from '../../../api/client';
 import type { Place } from '../../../api/client';
-import { QuestError, QuestField, QuestGate, QuestLoad, QuestPanel, QuestScreen, questStyles } from '../../../components/quests/QuestUI';
+import { QuestError, QuestField, QuestGate, QuestLoad, QuestPanel, QuestScreen, useQuestStyles } from '../../../components/quests/QuestUI';
+import { PlacesMap } from '../../../components/PlacesMap';
+import { getMapboxToken } from '../../../map/document';
 import { AppButton } from '../../../components/ui/AppButton';
 import { useQuestAction, useQuestRead } from '../../../quests/requests';
 import type { QuestScope } from '../../../quests/requests';
@@ -17,10 +20,14 @@ function toDraft(editor: Editor): Draft {
 }
 
 function QuestForm({ scope, initial }: { scope: QuestScope; initial: Editor }) {
+ const questStyles = useQuestStyles();
+
   const [saved, setSaved] = useState(initial);
   const [draft, setDraft] = useState(() => toDraft(initial));
   const [mode, setMode] = useState<Mode>('edit');
   const [adding, setAdding] = useState(false);
+  const [custom, setCustom] = useState<{name: string; lat?: number; lon?: number; index?: number}>();
+  const pick = useCallback((point: {lat: number; lon: number}) => setCustom(old => ({...old, name: old?.name ?? '', ...point})), []);
   const [query, setQuery] = useState('');
   const [runTitle, setRunTitle] = useState('');
   const [invite, setInvite] = useState<Invite>();
@@ -42,8 +49,8 @@ function QuestForm({ scope, initial }: { scope: QuestScope; initial: Editor }) {
   const complete = [...draft.title.trim()].length >= 3 && draft.steps.length >= 2 &&
     draft.steps.every(step => step.clue.trim() && step.photo_task.trim() && step.reveal_text.trim());
 
-  function change(place: number, field: 'clue' | 'photo_task' | 'reveal_text', value: string) {
-    setDraft(old => ({ ...old, steps: old.steps.map(step => step.place_id === place ? { ...step, [field]: value } : step) }));
+  function change(index: number, field: 'clue' | 'photo_task' | 'reveal_text', value: string) {
+    setDraft(old => ({ ...old, steps: old.steps.map((step, i) => i === index ? { ...step, [field]: value } : step) }));
   }
   function move(index: number, by: number) {
     setDraft(old => {
@@ -70,8 +77,23 @@ function QuestForm({ scope, initial }: { scope: QuestScope; initial: Editor }) {
     ]);
   }
 
+  if (custom) return <QuestScreen title="Своя точка" description="Выберите позицию на карте. Точка останется внутри этого квеста.">
+    <View style={{height: 320, borderRadius: 18, overflow: 'hidden'}}><PlacesMap token={getMapboxToken()}
+      places={custom.lat !== undefined && custom.lon !== undefined ? [{id: -1, name: custom.name || 'Своя точка', lat: custom.lat, lon: custom.lon, selected: true}] : []}
+      onSelect={() => {}} onPick={pick} onShowList={() => setCustom(undefined)} /></View>
+    <Text style={questStyles.note}>{custom.lat !== undefined ? `Выбрано: ${custom.lat.toFixed(5)}, ${custom.lon!.toFixed(5)}` : 'Нажмите на карту, чтобы поставить точку.'}</Text>
+    <QuestField label="Название точки" value={custom.name} maxLength={120} onChangeText={name => setCustom(old => old ? {...old, name} : old)} />
+    <AppButton title="Добавить свою точку" disabled={!custom.name.trim() || custom.lat === undefined || custom.lon === undefined} onPress={() => {
+      if (custom.lat === undefined || custom.lon === undefined || !custom.name.trim()) return;
+      const step = {...emptyStep(0), ...(custom.index === undefined ? {} : draft.steps[custom.index]), custom_point: {name: custom.name.trim(), lat: custom.lat, lon: custom.lon}};
+      setDraft(old => ({...old, steps: custom.index === undefined ? [...old.steps, step] : old.steps.map((value, i) => i === custom.index ? step : value)}));
+      setCustom(undefined);
+    }} />
+    <AppButton title="Отмена" variant="secondary" onPress={() => setCustom(undefined)} />
+  </QuestScreen>;
+
   if (mode === 'preview') return <QuestScreen title={draft.title || 'Предпросмотр'} description={draft.description}>
-    {draft.steps.map((step, index) => <QuestPanel key={step.place_id} title={`Этап ${index + 1}. ${name(step.place_id)}`}>
+    {draft.steps.map((step, index) => <QuestPanel key={index} title={`Этап ${index + 1}. ${step.custom_point?.name ?? name(step.place_id)}`}>
       <Text style={questStyles.label}>Подсказка</Text><Text style={questStyles.text}>{step.clue || '—'}</Text>
       <Text style={questStyles.label}>Задание для фото</Text><Text style={questStyles.text}>{step.photo_task || '—'}</Text>
       <Text style={questStyles.label}>После принятия</Text><Text style={questStyles.text}>{step.reveal_text || '—'}</Text>
@@ -99,24 +121,28 @@ function QuestForm({ scope, initial }: { scope: QuestScope; initial: Editor }) {
     </>}
   </QuestScreen>;
 
-  return <QuestScreen title={draft.title || 'Маршрут квеста'} description={label(saved.status)}>
+  return <QuestScreen title={draft.title || 'Маршрут квеста'} description={label(saved.status)} footer={saved.status !== 'archived' ? <AppButton title="Сохранить черновик" disabled={!editable || !dirty} loading={action.busy} onPress={() => void action.run(async signal => {
+        const value = await scope.withAccess(auth => api.quests.save(saved.id, saved.revision, draft, auth), signal);
+        if (!signal.aborted) { setSaved(value); setDraft(toDraft(value)); }
+      })} /> : undefined}>
     <QuestField label="Название маршрута" value={draft.title} editable={editable} maxLength={120}
       onChangeText={title => setDraft(old => ({ ...old, title }))} />
     <QuestField label="Описание маршрута" value={draft.description} editable={editable} maxLength={3000} multiline
       onChangeText={description => setDraft(old => ({ ...old, description }))} />
     {!catalog.data && <QuestLoad error={catalog.error} retry={catalog.refresh} />}
-    {draft.steps.map((step, index) => <QuestPanel key={step.place_id} title={`${index + 1}. ${name(step.place_id)}`}>
+    {draft.steps.map((step, index) => <QuestPanel key={index} title={`${index + 1}. ${step.custom_point?.name ?? name(step.place_id)}`}>
+      {step.custom_point && <AppButton title="Изменить свою точку" variant="secondary" disabled={!editable} onPress={() => setCustom({...step.custom_point!, index})} />}
       <QuestField label="Подсказка" value={step.clue} editable={editable} maxLength={1000} multiline
-        onChangeText={text => change(step.place_id, 'clue', text)} />
+        onChangeText={text => change(index, 'clue', text)} />
       <QuestField label="Задание для фотографии" value={step.photo_task} editable={editable} maxLength={1000} multiline
-        onChangeText={text => change(step.place_id, 'photo_task', text)} />
+        onChangeText={text => change(index, 'photo_task', text)} />
       <QuestField label="Рассказ после выполнения" value={step.reveal_text} editable={editable} maxLength={3000} multiline
-        onChangeText={text => change(step.place_id, 'reveal_text', text)} />
+        onChangeText={text => change(index, 'reveal_text', text)} />
       {saved.status !== 'archived' && <View style={{ gap: 8 }}>
-        <AppButton title="Выше" accessibilityLabel={`Поднять ${name(step.place_id)}`} variant="secondary" disabled={!editable || index === 0} onPress={() => move(index, -1)} />
-        <AppButton title="Ниже" accessibilityLabel={`Опустить ${name(step.place_id)}`} variant="secondary" disabled={!editable || index === draft.steps.length - 1} onPress={() => move(index, 1)} />
+        <AppButton title="Выше" accessibilityLabel={`Поднять ${step.custom_point?.name ?? name(step.place_id)}`} variant="secondary" disabled={!editable || index === 0} onPress={() => move(index, -1)} />
+        <AppButton title="Ниже" accessibilityLabel={`Опустить ${step.custom_point?.name ?? name(step.place_id)}`} variant="secondary" disabled={!editable || index === draft.steps.length - 1} onPress={() => move(index, 1)} />
         <AppButton title="Убрать из маршрута" variant="secondary" disabled={!editable}
-          onPress={() => setDraft(old => ({ ...old, steps: old.steps.filter(item => item.place_id !== step.place_id) }))} />
+          onPress={() => setDraft(old => ({ ...old, steps: old.steps.filter((_, i) => i !== index) }))} />
       </View>}
     </QuestPanel>)}
     {adding && <QuestPanel title="Места из каталога">
@@ -128,13 +154,11 @@ function QuestForm({ scope, initial }: { scope: QuestScope; initial: Editor }) {
     </QuestPanel>}
     {!adding && saved.status !== 'archived' && <AppButton title="Добавить место" variant="secondary"
       disabled={!editable || !catalog.data || draft.steps.length >= 20} onPress={() => setAdding(true)} />}
+    {saved.status !== 'archived' && <AppButton title="Своя точка" variant="secondary" disabled={!editable || draft.steps.length >= 20} onPress={() => setCustom({name: ''})} />}
     <QuestError error={action.error} />
     {saved.status !== 'archived' && <>
       {dirty && saved.status === 'published' && <Text style={questStyles.note}>После сохранения опубликуйте новую редакцию для будущих запусков.</Text>}
-      <AppButton title="Сохранить черновик" disabled={!editable || !dirty} loading={action.busy} onPress={() => void action.run(async signal => {
-        const value = await scope.withAccess(auth => api.quests.save(saved.id, saved.revision, draft, auth), signal);
-        if (!signal.aborted) { setSaved(value); setDraft(toDraft(value)); }
-      })} />
+
       {saved.status === 'draft' && <AppButton title="Опубликовать" disabled={!editable || dirty || !complete} onPress={() =>
         void action.run(async signal => {
           const quest = await scope.withAccess(auth => api.quests.publish(saved.id, saved.revision, auth), signal);

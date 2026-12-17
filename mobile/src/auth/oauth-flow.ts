@@ -1,3 +1,6 @@
+import { requireOptionalNativeModule } from 'expo';
+import { Platform } from 'react-native';
+import { router } from 'expo-router';
 import * as Crypto from 'expo-crypto';
 import * as SecureStore from 'expo-secure-store';
 import * as Linking from 'expo-linking';
@@ -36,7 +39,20 @@ export async function beginOAuth(provider: OAuthProvider, purpose: Pending['purp
     : await session.withAccess(token => api.oauth.startAccount(provider, challenge, purpose, password, token), owner);
   const pending: Pending = { version: 1, origin: getApiBaseUrl(), id: a.attempt_id, secret, expires: a.expires_at, purpose, owner, target };
   await SecureStore.setItemAsync(key, JSON.stringify(pending), options);
-  try { await Linking.openURL(a.browser_url); } catch (error) { await cancelOAuth(); throw error; }
+  if (provider === 'google' && Platform.OS === 'android') {
+    try {
+      const google = requireOptionalNativeModule<{choose(client:string,nonce:string):Promise<string|null>}>('VandroukaGoogle');
+      if (!google || !a.google_client_id) throw Error('Для входа через Google нужны обновлённые приложение и сервер.');
+      const token = await google.choose(a.google_client_id, a.attempt_id).catch(() => {
+        throw Error('Не удалось открыть выбор аккаунта Google. Проверьте сервисы Google Play и настройки входа.');
+      });
+      if (!token) throw new Error('Google не завершил вход. Если вы выбрали аккаунт, повторите попытку.');
+      const code = await api.oauth.googleNative(a.attempt_id, token, secret);
+      router.push({ pathname:'/auth-return', params:{ attempt:a.attempt_id, code } });
+      return;
+    } catch (error) { await cancelOAuth(); throw error; }
+  }
+  try { await Linking.openURL(a.browser_url); return true; } catch (error) { await cancelOAuth(); throw error; }
 }
 export function finishOAuth(id: string, code: string, session: SessionController): Promise<Pending> {
   if (flight) return flight;

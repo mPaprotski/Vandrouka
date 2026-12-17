@@ -1,93 +1,83 @@
-import {useSession} from '../../auth/SessionProvider';
-import type {SessionController} from '../../auth/session';
-import {useVisitedPlaces} from '../../hooks/useVisitedPlaces';
-import {filterVisited,type VisitFilter} from '../../exploration/visited';
-import { router } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { FlatList, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets, SafeAreaView } from 'react-native-safe-area-context';
-import { api } from '../../api/client';
+import {usePendingPlaces} from '../../sync/engine';
+import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
+import { Text, TextInput } from '../../components/ui/ThemedText';
+import { useMemo, useState } from 'react';
+import { FlatList, Linking, Pressable, ScrollView, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { router, useLocalSearchParams } from 'expo-router';
+import { usePlaces } from '../../places/usePlaces';
+import { useSession } from '../../auth/SessionProvider';
 import { PlacesMap } from '../../components/PlacesMap';
 import { AppButton } from '../../components/ui/AppButton';
-import { ErrorState, LoadingState } from '../../components/ui/ContentState';
+import { EmptyState, ErrorState, LoadingState } from '../../components/ui/ContentState';
 import { PlaceCard } from '../../components/ui/PlaceCard';
-import { colors } from '../../components/ui/theme';
-import {foregroundLocation} from '../../location/foreground';
+import { useTheme } from '../../components/ui/theme';
+import { filterVisited, type VisitFilter } from '../../exploration/visited';
+import { useVisitedPlaces } from '../../hooks/useVisitedPlaces';
 import { useForegroundLocation } from '../../hooks/useForegroundLocation';
-import { useApiResource } from '../../hooks/useApiResource';
-import { demoPlaces } from '../../places/presentation';
+import { distanceTo } from '../../places/nearby';
 import { getMapboxToken } from '../../map/document';
-
-export default function ExploreScreen(){
- const {state,controller}=useSession();const owner=state.status==='authenticated'?state.user.id:null;
- return <ExploreContent key={owner??'public'} owner={owner} session={controller}/>;
+export default function ExploreScreen() {
+  const { state, controller } = useSession();
+  const { filter: requestedFilter } = useLocalSearchParams<{ filter?: string }>();
+  const owner = state.status === 'authenticated' ? state.user.id : null;
+  return <ExploreContent key={`${owner ?? 'public'}:${requestedFilter ?? 'all'}`} owner={owner} session={controller} initialFilter={requestedFilter === 'visited' ? 'visited' : 'all'} />;
 }
-function ExploreContent({owner,session}:{owner:number|null;session:SessionController}) {
-  const visits=useVisitedPlaces(owner,session);
-  const [visitFilter,setVisitFilter]=useState<VisitFilter>('all');
-  const visitedIds=visits.state.status==='ready'?visits.state.ids:null;
-  const [onlyDemo, setOnlyDemo] = useState(false);
+function ExploreContent({ owner, session, initialFilter }: { initialFilter: VisitFilter; owner: number | null; session: ReturnType<typeof useSession>['controller'] }) {
+  const { colors } = useTheme();
+  const reducedMotion = useReducedMotion();
+  const pendingPlaces=usePendingPlaces(owner);
+  const visits = useVisitedPlaces(owner, session);
+  const [filter, setFilter] = useState<VisitFilter>(initialFilter);
+  const [query, setQuery] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
   const [mode, setMode] = useState<'map' | 'list'>('map');
-  const load = useCallback(async (signal: AbortSignal) => {
-    const [places, categories] = await Promise.all([
-      api.listPlaces('minsk', {}, { signal }), api.listCategories('minsk', { signal }),
-    ]);
-    return { places, categories };
-  }, []);
-  const { state, retry, data: catalog } = useApiResource(load);
-  const select = useCallback((id: number) => router.push({ pathname: '/places/[id]', params: { id: String(id) } }), []);
-  const places = catalog?.places;
-  const curated = useMemo(() => demoPlaces(places ?? []), [places]);
-  const visiblePlaces = useMemo(() => {
-    const base = onlyDemo && curated.length > 0 ? curated : places ?? [];
-    return filterVisited(base, visitedIds, visitedIds === null ? 'all' : visitFilter)
-      .map(place => ({ ...place, ...(visitedIds === null ? {} : { visited: visitedIds.has(place.id) }) }));
-  }, [places, curated, onlyDemo, visitedIds, visitFilter]);
-  const token = getMapboxToken();
-  const location = useForegroundLocation();
-  const insets=useSafeAreaInsets();
-  const [centerRequest,setCenterRequest]=useState(0);
-  const [showOptions,setShowOptions]=useState(false);
-  useEffect(()=>{void foregroundLocation.start(true);},[]); // Ask once on entry; updates continue in the foreground.
+  const [selected, setSelected] = useState<number>();
   const [settingsError, setSettingsError] = useState<string>();
-
-  const pill=(title:string,onPress:()=>void,selected=false)=><Pressable accessibilityRole="button" accessibilityState={{selected}} onPress={onPress} style={[styles.pill,selected&&styles.activePill]}><Text style={[styles.pillText,selected&&styles.activeText]}>{title}</Text></Pressable>;
-  return <SafeAreaView edges={['left','right']} style={styles.screen}>
-    <View style={[styles.map,mode!=='map'&&styles.hidden]}>
-      <PlacesMap position={location.state.status==='success'?location.state.fix:null} centerRequest={centerRequest} token={token} places={visiblePlaces} onSelect={select} onShowList={()=>setMode('list')}/>
-    </View>
-    {mode==='list'&&<FlatList data={visiblePlaces} keyExtractor={place=>String(place.id)} contentContainerStyle={[styles.list,{paddingTop:insets.top+190,paddingBottom:110}]} renderItem={({item:place})=><PlaceCard title={place.name} description={place.summary} cover={place.content?.cover} visited={place.visited} categories={place.categories.map(slug=>catalog?.categories.find(c=>c.slug===slug)?.name??slug)} onPress={()=>select(place.id)}/>}/>}
-    <View pointerEvents="none" style={[styles.gradient,{height:insets.top+240}]}/>
-    <View pointerEvents="box-none" style={[styles.toolbar,{paddingTop:insets.top+12}]}>
-      <View style={styles.row}><Text accessibilityRole="header" style={styles.brand}>⌖ Вандроўка</Text>{pill(mode==='map'?'☷ Список':'⌖ Карта',()=>setMode(mode==='map'?'list':'map'))}</View>
-      <View style={styles.row}><Text style={styles.city}>МИНСК</Text>{pill('Параметры',()=>setShowOptions(v=>!v))}</View>
-      <View style={styles.row}>
-        {([['all','Все'],['visited','Мои'],['unvisited','Новые']] as const).map(([value,label])=><View key={value}>{pill(label,()=>{if(owner===null&&value!=='all'){router.navigate('/profile');return;}setVisitFilter(value);setOnlyDemo(false);},visitFilter===value)}</View>)}
-        <View style={{flex:1}}/>{pill('Прогулка',()=>router.push('/walks'))}
+  const catalog = usePlaces();
+  const ids = useMemo(() => visits.state.status === 'ready' ? new Set([...visits.state.ids, ...pendingPlaces]) : null, [visits.state,pendingPlaces]);
+  const places = useMemo(() => filterVisited(catalog.data ?? [], ids, ids ? filter : 'all')
+    .filter(place => `${place.name} ${place.summary} ${place.address ?? ''}`.toLocaleLowerCase('ru').includes(query.trim().toLocaleLowerCase('ru')))
+    .map(place => ({ ...place,  ...(ids ? { visited: ids.has(place.id) } : {}), selected: place.id === selected })), [catalog.data, ids, filter, query, selected]);
+  const place = places.find(item => item.id === selected);
+  const location = useForegroundLocation();
+  const [centerRequest, setCenterRequest] = useState(0);
+  const open = (id: number) => router.push({ pathname: '/places/[id]', params: { id: String(id) } });
+  const token = getMapboxToken();
+  const chip = (active: boolean) => ({ backgroundColor: active ? colors.action : colors.surface, borderWidth: 1, borderColor: active ? colors.action : colors.border, borderRadius: 6, paddingVertical: 8, paddingHorizontal: 12, minHeight: 48, justifyContent: 'center' as const });
+  return <SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1, backgroundColor: colors.background }}>
+    <View style={{ flex: 1 }}>
+      {mode === 'map' && <PlacesMap centerRequest={centerRequest} topInset={120} token={token} places={places} onSelect={setSelected} onShowList={() => setMode('list')} />}
+      <View style={{ ...(mode === 'map' ? { position: 'absolute' as const, top: 12, left: 12, right: 12, zIndex: 1 } : { margin: 12 }), gap: 8, display: place && mode === 'map' ? 'none' : 'flex' }}>
+        <View style={{ flexDirection: 'row', alignSelf: 'center', width: 220, padding: 3, backgroundColor: colors.surface, borderRadius: 8, borderWidth: 1, borderColor: colors.border }}>
+          {(['map', 'list'] as const).map(value => <Pressable key={value} accessibilityRole="button" accessibilityState={{selected: mode === value}} onPress={() => setMode(value)} style={{flex: 1, minHeight: 44, borderRadius: 8, backgroundColor: mode === value ? colors.action : 'transparent', justifyContent: 'center', alignItems: 'center'}}><Text style={{fontSize: 13, fontWeight: '600', color: mode === value ? colors.onAction : colors.primary}}>{value === 'map' ? 'Карта' : 'Список'}</Text></Pressable>)}
+        </View>
+        {searchOpen && <View style={{ backgroundColor: colors.surface, borderRadius: 6 }}>
+          <TextInput autoFocus value={query} onChangeText={setQuery} placeholder="Куда отправимся?" placeholderTextColor={colors.secondary} accessibilityLabel="Поиск мест" returnKeyType="search" style={{ minHeight: 48, color: colors.primary, fontSize: 14 }} />
+        </View>}
+        {owner !== null && visits.state.status === 'loading' && <Text style={{ color: colors.primary, backgroundColor: colors.surface, padding: 8, borderRadius: 10 }}>Загружаем личную карту…</Text>}
+        {catalog.offline && <Pressable onPress={catalog.retry} accessibilityRole="button" style={chip(false)}><Text style={{ color: colors.primary }}>Места с устройства · Обновить</Text></Pressable>}
+        {visits.state.status === 'error' && <Pressable accessibilityRole="button" onPress={visits.retry} style={chip(false)}><Text style={{ color: colors.error }}>{visits.state.message} · Повторить</Text></Pressable>}
       </View>
-      {showOptions&&<View style={styles.options}>
-        {curated.length>0&&<AppButton title={onlyDemo?'Показать все места':'Подборка для первой прогулки'} variant="secondary" onPress={()=>setOnlyDemo(v=>!v)}/>}
-        {owner!==null?<AppButton title="Обновить посещения" variant="secondary" loading={visits.state.status==='loading'} onPress={visits.retry}/>:<AppButton title="Войти для личной карты" onPress={()=>router.navigate('/profile')}/>}
-        <AppButton title="Обновить места" variant="secondary" onPress={retry}/>
-      </View>}
-      {location.state.status==='error'&&<Pressable accessibilityRole="button" onPress={()=>{if(location.state.status==='error'&&location.state.blocked)void Linking.openSettings().catch(()=>setSettingsError('Откройте настройки геолокации вручную.'));else void location.locate();}} style={styles.notice}><Text style={styles.note}>{location.state.message} · Нажмите, чтобы повторить</Text></Pressable>}
-      {settingsError&&<Text accessibilityRole="alert" style={styles.note}>{settingsError}</Text>}
-      {state.status==='error'&&<View style={styles.notice}><ErrorState message={state.message} requestId={state.requestId} onRetry={retry}/></View>}
-      {!catalog&&state.status==='loading'&&<LoadingState/>}
-      {catalog&&visiblePlaces.length===0&&<View style={styles.notice}><Text style={styles.note}>По этому фильтру мест нет. Выберите «Все».</Text></View>}
-    </View>
-    <View pointerEvents="box-none" style={styles.bottom}>
-      <Pressable accessibilityRole="button" accessibilityLabel="Показать моё положение" onPress={()=>{void location.locate();setCenterRequest(v=>v+1);}} style={styles.locate}><Text style={styles.locateText}>⌖</Text></Pressable>
+      {mode === 'list' && catalog.data && <FlatList style={{flex: 1}} initialNumToRender={3} maxToRenderPerBatch={3} windowSize={3} data={places} keyExtractor={item => String(item.id)} contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 12, gap: 12 }}
+        renderItem={({ item }) => <PlaceCard distance={location.state.status === 'success' ? distanceTo(location.state.fix, item) : undefined} place={item} photo={owner !== null && visits.state.status === 'ready' && visits.state.photos.has(item.id) ? { id: visits.state.photos.get(item.id)!, owner, session } : undefined} visited={item.visited} onPress={() => open(item.id)} />} ListEmptyComponent={<EmptyState title="Места не найдены" description="Попробуйте другой запрос или фильтр." />} />}
+      {!catalog.data && (mode === 'list' || catalog.state.status === 'error') && <View style={{ flex: 1, padding: 16, justifyContent: 'center' }}>{catalog.state.status === 'error' ? <ErrorState message={catalog.state.message} onRetry={catalog.retry} /> : <LoadingState />}</View>}
+      <Animated.View key={mode === 'map' && place ? place.id : 'filters'} pointerEvents="box-none"
+        entering={place && mode === 'map' && !reducedMotion ? FadeIn.duration(180) : undefined}
+        style={place && mode === 'map'
+          ? { position: 'absolute', bottom: 16, left: 12, right: 12, gap: 16, maxHeight: '90%' }
+          : { paddingHorizontal: 12, paddingVertical: 8, gap: 8, backgroundColor: colors.background }}>
+        {location.state.status === 'error' && <View style={{ padding: 12, borderRadius: 14, backgroundColor: colors.surface, gap: 8 }}><Text accessibilityRole="alert" style={{ color: colors.error }}>{location.state.message}</Text>{location.state.blocked && <AppButton title="Настройки геолокации" onPress={() => void Linking.openSettings().catch(() => setSettingsError('Не удалось открыть настройки.'))} />}</View>}
+        {settingsError && <Text style={{ color: colors.error, backgroundColor: colors.surface }}>{settingsError}</Text>}
+        {(!place || mode === 'list') && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap: 8}} style={{flexGrow: 0}}>
+          <Pressable accessibilityRole="button" accessibilityState={{expanded: searchOpen}} onPress={() => setSearchOpen(old => !old)} style={chip(searchOpen)}><Text style={{color: searchOpen ? colors.onAction : colors.primary}}>Поиск</Text></Pressable>
+          {([['all', 'Все'], ['visited', 'Мои места'], ['unvisited', 'Новые']] as const).map(([value, label]) => <Pressable key={value} accessibilityRole="button" accessibilityState={{selected: filter === value, disabled: owner !== null && !ids && value !== 'all'}} disabled={owner !== null && !ids && value !== 'all'} onPress={() => {if (owner === null && value !== 'all') router.navigate('/profile'); else {setFilter(value);setSelected(undefined);}}} style={chip(filter === value)}><Text style={{color: filter === value ? colors.onAction : colors.primary}}>{label}</Text></Pressable>)}
+          <Pressable accessibilityRole="button" onPress={() => router.push('/walks')} style={chip(false)}><Text style={{color: colors.primary}}>Прогулка</Text></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="Моё местоположение" onPress={() => { setCenterRequest(n => n + 1); void location.locate(); }} style={chip(false)}><Text style={{color: colors.primary}}>Моё положение</Text></Pressable>
+        </ScrollView>}
+        {place && mode === 'map' && <ScrollView style={{ flexShrink: 1, flexGrow: 0 }}><PlaceCard place={place} photo={owner !== null && visits.state.status === 'ready' && visits.state.photos.has(place.id) ? { id: visits.state.photos.get(place.id)!, owner, session } : undefined} visited={place.visited} onPress={() => open(place.id)} hideAction /></ScrollView>}
+        {place && mode === 'map' && <View style={{flexDirection: 'row', gap: 8}}><View style={{flex: 1}}><AppButton title="Подробнее" onPress={() => open(place.id)} /></View><View style={{flex: 1}}><AppButton title="Закрыть" variant="secondary" onPress={() => setSelected(undefined)} /></View></View>}
+      </Animated.View>
     </View>
   </SafeAreaView>;
 }
-
-const styles=StyleSheet.create({
- screen:{flex:1,backgroundColor:colors.background},map:{position:'absolute',top:0,bottom:0,left:0,right:0},hidden:{display:'none'},
- gradient:{position:'absolute',top:0,left:0,right:0,experimental_backgroundImage:'linear-gradient(to bottom, rgba(247,244,236,0.98) 0%, rgba(247,244,236,0.90) 45%, rgba(247,244,236,0) 100%)'},
- toolbar:{position:'absolute',top:0,left:0,right:0,paddingHorizontal:18,gap:10},row:{flexDirection:'row',alignItems:'center',gap:6,justifyContent:'space-between'},
- brand:{flexShrink:1,fontSize:25,fontWeight:'700',color:colors.primary},city:{fontSize:12,letterSpacing:2,color:colors.secondary},
- pill:{minHeight:44,justifyContent:'center',paddingHorizontal:12,paddingVertical:8,borderRadius:24,borderWidth:1,borderColor:'rgba(213,220,207,0.7)',backgroundColor:'rgba(255,252,245,0.75)'},pillText:{fontSize:13,fontWeight:'600',color:colors.primary},activePill:{backgroundColor:'rgba(23,63,52,0.88)',borderColor:colors.primary},activeText:{color:colors.surface},
- options:{backgroundColor:'rgba(247,244,236,0.95)',borderRadius:18,padding:12,gap:10},notice:{padding:12,borderRadius:14,backgroundColor:'rgba(247,244,236,0.92)'},note:{color:colors.secondary,fontSize:13,lineHeight:19},
- bottom:{position:'absolute',bottom:100,left:20,right:20,flexDirection:'row',justifyContent:'center',alignItems:'center'},camera:{minHeight:56,paddingHorizontal:28,paddingVertical:14,borderRadius:32,backgroundColor:'rgba(23,63,52,0.92)',borderWidth:1,borderColor:'#FFFFFF77'},cameraText:{color:colors.surface,fontSize:19,fontWeight:'700'},locate:{position:'absolute',right:0,width:48,height:48,borderRadius:24,backgroundColor:'rgba(255,252,245,0.88)',justifyContent:'center',alignItems:'center'},locateText:{fontSize:28,color:colors.primary},list:{paddingHorizontal:18,gap:14},
-});

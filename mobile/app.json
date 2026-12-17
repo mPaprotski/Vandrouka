@@ -2,23 +2,22 @@
   "expo": {
     "name": "Вандроўка",
     "slug": "vandrouka",
-    "version": "0.1.8",
-    "orientation": "portrait",
+    "version": "0.2.5",
+    "orientation": "default",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#F6F0E5",
         "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
       "package": "by.vandrouka.app",
-      "versionCode": 9
+      "versionCode": 18
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -31,9 +30,10 @@
         "expo-location",
         {
           "locationWhenInUsePermission": "Разрешите Вандроўке показать ваше положение на карте во время прогулки.",
-          "isIosBackgroundLocationEnabled": false,
-          "isAndroidBackgroundLocationEnabled": false,
-          "isAndroidForegroundServiceEnabled": false
+          "locationAlwaysAndWhenInUsePermission": "Во время активной прогулки Вандроўка обновляет ваше положение даже при заблокированном экране.",
+          "isIosBackgroundLocationEnabled": true,
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": true
         }
       ],
       "expo-secure-store",
@@ -43,6 +43,17 @@
           "cameraPermission": "Разрешите Вандроўке снимать места во время прогулки.",
           "recordAudioAndroid": false,
           "barcodeScannerEnabled": false
+        }
+      ],
+      "expo-sqlite",
+      "expo-background-task",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "enableMinifyInReleaseBuilds": false,
+            "enableShrinkResourcesInReleaseBuilds": false
+          }
         }
       ]
     ],

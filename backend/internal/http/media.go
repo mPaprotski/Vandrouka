@@ -192,7 +192,19 @@ func (h *mediaHandler) upload(w http.ResponseWriter, r *http.Request) {
 		mediaFailure(w, err)
 		return
 	}
-	photo, err := h.service.Upload(r.Context(), user.ID, place, bytes.NewBuffer(file), mime)
+	ctx := r.Context()
+	if keys := r.Header.Values("Idempotency-Key"); len(keys) > 0 {
+		if len(keys) != 1 {
+			mediaFailure(w, media.ErrInvalid)
+			return
+		}
+		ctx, err = media.WithUploadKey(ctx, keys[0], file)
+		if err != nil {
+			mediaFailure(w, err)
+			return
+		}
+	}
+	photo, err := h.service.Upload(ctx, user.ID, place, bytes.NewBuffer(file), mime)
 	if err != nil {
 		mediaFailure(w, err)
 		return

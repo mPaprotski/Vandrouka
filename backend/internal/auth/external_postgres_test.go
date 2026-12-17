@@ -55,10 +55,11 @@ func TestExternalIdentityPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := resolve(google, strings.ToUpper(passwordEmail)); !errors.Is(err, ErrExternalLinkRequired) {
-		t.Fatalf("matching email: %v", err)
+	linked, err := resolve(google, strings.ToUpper(passwordEmail))
+	if err != nil || linked.ID != existing.User.ID {
+		t.Fatalf("matching email should auto-link: %+v, %v", linked, err)
 	}
-	if _, err := resolve(google, ""); !errors.Is(err, ErrExternalEmailRequired) {
+	if _, err := resolve(ExternalIdentity{"google", tag + "-unlinked"}, ""); !errors.Is(err, ErrExternalEmailRequired) {
 		t.Fatalf("registration without email: %v", err)
 	}
 

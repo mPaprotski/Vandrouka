@@ -83,7 +83,7 @@ func NewWithLifetimes(repository Repository, lifetime, refreshLifetime time.Dura
 }
 
 func normalize(email, password string) (string, error) {
-	if !utf8.ValidString(password) || utf8.RuneCountInString(password) < 12 || utf8.RuneCountInString(password) > 128 || len(password) > 512 {
+	if !utf8.ValidString(password) || utf8.RuneCountInString(password) < 8 || utf8.RuneCountInString(password) > 128 || len(password) > 512 {
 		return "", ErrInvalidInput
 	}
 	return normalizeEmail(email)

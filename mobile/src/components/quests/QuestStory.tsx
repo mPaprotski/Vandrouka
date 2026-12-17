@@ -1,10 +1,11 @@
+import { Text } from '../ui/ThemedText';
 import { useState } from 'react';
-import { Linking, Text } from 'react-native';
+import { Linking } from 'react-native';
 import type { QuestScope } from '../../quests/requests';
 import type { Story } from '../../quests/types';
 import { AppButton } from '../ui/AppButton';
 import { QuestPhoto } from './QuestPhoto';
-import { QuestError, QuestPanel, questStyles } from './QuestUI';
+import { QuestError, QuestPanel, useQuestStyles } from './QuestUI';
 
 function sourceURL(input: string) {
   try {
@@ -15,6 +16,8 @@ function sourceURL(input: string) {
 }
 
 export function QuestStory({ story, scope }: { story: Story; scope: QuestScope }) {
+ const questStyles = useQuestStyles();
+
   const [showPhoto, setShowPhoto] = useState(false);
   const [error, setError] = useState<unknown>();
   const links = story.links.flatMap(link => {
@@ -24,7 +27,7 @@ export function QuestStory({ story, scope }: { story: Story; scope: QuestScope }
   return <QuestPanel title={story.place_name}>
     {story.address && <Text style={questStyles.note}>{story.address}</Text>}
     <Text style={questStyles.text}>{story.text}</Text>
-    <Text style={questStyles.label}>{story.xp_awarded ? '+100 XP' : 'Точка засчитана. Это место уже было открыто.'}</Text>
+    <Text style={questStyles.label}>{story.xp_awarded ? '+100 XP' : story.place_id === 0 ? 'Своя точка засчитана. Награда за открытие каталога не начисляется.' : 'Точка засчитана. Это место уже было открыто.'}</Text>
     <AppButton title={showPhoto ? 'Скрыть фото' : 'Показать своё фото'} variant="secondary" onPress={() => setShowPhoto(old => !old)} />
     {showPhoto && <QuestPhoto id={story.attempt_id} scope={scope} />}
     {links.map(link => <AppButton key={link.url} title={link.title} variant="secondary" onPress={() => {

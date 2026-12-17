@@ -1,12 +1,14 @@
+import { Text } from './ui/ThemedText';
 import { useState } from 'react';
-import { Linking, Platform, StyleSheet, Text, View } from 'react-native';
+import { Linking, Platform, StyleSheet, View } from 'react-native';
 import type { City, PlaceDetails } from '../api/client';
 import { navigationUrls, placeSources, ticketLines, weeklyHours } from '../places/presentation';
-import { PlaceCover } from './PlaceCover';
 import { AppButton } from './ui/AppButton';
-import { colors } from './ui/theme';
+import { useTheme } from './ui/theme';
 
 export function PlaceInformation({ place, city }: { place: PlaceDetails; city?: City }) {
+const styles = useStyles();
+
   const [opening, setOpening] = useState(false);
   const [mapError, setMapError] = useState<string>();
   const [sourceError, setSourceError] = useState<string>();
@@ -23,11 +25,10 @@ export function PlaceInformation({ place, city }: { place: PlaceDetails; city?: 
   const sources = placeSources(place);
 
   return <>
-    <PlaceCover key={place.content?.cover.url ?? 'missing'} cover={place.content?.cover} title={place.name} interactive />
     <View style={styles.panel}>
       <Text accessibilityRole="header" style={styles.heading}>Адрес</Text>
       {!place.address?.trim() && <Text style={styles.body}>Адрес пока не указан.</Text>}
-      <AppButton title={place.address?.trim() || 'Открыть место на карте'} accessibilityLabel={`${place.address?.trim() || place.name}. Открыть в картах`} variant="secondary" loading={opening} onPress={() => { void navigate(); }} />
+      <AppButton title={`⌖ ${place.address?.trim() || 'Открыть место на карте'} ↗`} accessibilityLabel={`${place.address?.trim() || place.name}. Открыть в картах`} variant="secondary" loading={opening} onPress={() => { void navigate(); }} />
       {mapError && <Text accessibilityRole="alert" style={styles.error}>{mapError}</Text>}
     </View>
     {place.content && <View style={styles.panel}>
@@ -67,10 +68,10 @@ export function PlaceInformation({ place, city }: { place: PlaceDetails; city?: 
   </>;
 }
 
-const styles = StyleSheet.create({
-  panel: { padding: 20, gap: 12, borderRadius: 18, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
-  heading: { color: colors.primary, fontSize: 19, fontWeight: '600' },
-  body: { color: colors.primary, fontSize: 16, lineHeight: 25 },
+function useStyles() { const { colors } = useTheme(); return StyleSheet.create({
+  panel: { paddingVertical: 8, gap: 8 },
+  heading: { color: colors.primary, fontSize: 16, fontWeight: '600' },
+  body: { color: colors.primary, fontSize: 13, lineHeight: 19 },
   note: { color: colors.secondary, fontSize: 13, lineHeight: 21 },
   error: { color: colors.error, fontSize: 15, lineHeight: 23 },
-});
+}); }

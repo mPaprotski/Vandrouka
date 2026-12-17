@@ -1,8 +1,11 @@
+import { Text } from '../../components/ui/ThemedText';
 import { router, Stack } from 'expo-router';
-import { Pressable, Text } from 'react-native';
-import { colors } from '../../components/ui/theme';
+import { Pressable } from 'react-native';
+import { useTheme } from '../../components/ui/theme';
 
 function Back() {
+const { colors } = useTheme();
+
   return <Pressable accessibilityRole="button" accessibilityLabel="Назад" hitSlop={12}
     onPress={() => { if (router.canGoBack()) router.back(); else router.replace('/quests'); }}
     style={{ minHeight: 44, justifyContent: 'center', paddingRight: 14 }}>
@@ -10,6 +13,8 @@ function Back() {
   </Pressable>;
 }
 export default function QuestLayout() {
+const { colors } = useTheme();
+
   return <Stack screenOptions={{
     headerStyle: { backgroundColor: colors.background }, headerTintColor: colors.primary,
     contentStyle: { backgroundColor: colors.background }, headerLeft: () => <Back />,

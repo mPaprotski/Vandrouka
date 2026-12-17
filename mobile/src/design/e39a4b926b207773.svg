@@ -1,0 +1,8 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="18.4959" height="18.4958" viewBox="0 0 18.4959 18.4958" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="trophy">
+<path id="left-handle" d="M3.97708 3.01874H0.814583V4.74374C0.814583 7.04374 2.25208 8.57707 4.45625 8.76874" stroke-width="1.62917" stroke-linecap="round" stroke-linejoin="round" stroke="#171E18"/>
+<path id="right-handle" d="M14.5188 3.01874H17.6813V4.74374C17.6813 7.04374 16.2438 8.57707 14.0396 8.76874" stroke-width="1.62917" stroke-linecap="round" stroke-linejoin="round" stroke="#171E18"/>
+<path id="cup" d="M3.97713 0.814583H14.5188V6.08542C14.5188 9.53542 12.2188 12.3146 9.24796 12.3146C6.27713 12.3146 3.97713 9.53542 3.97713 6.08542V0.814583Z" stroke-width="1.62917" stroke-linecap="round" stroke-linejoin="round" stroke="#171E18"/>
+<path id="stand" d="M9.24796 12.3146V17.6812M5.41463 17.6812H13.0813" stroke-width="1.62917" stroke-linecap="round" stroke-linejoin="round" stroke="#171E18"/>
+</g>
+</svg>

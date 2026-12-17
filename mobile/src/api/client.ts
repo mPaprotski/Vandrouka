@@ -1,4 +1,3 @@
-import type {CaptureAttempt} from '../visits/nearby';
 import {createOAuthAPI} from '../auth/oauth-api.ts';
 import { createWalkApi } from '../walks/api.ts';
 import { ApiError } from './errors.ts';
@@ -27,7 +26,7 @@ export type Credentials = {email: string; password: string};
 export type UploadedPhoto = {id:string; place_id:number; status:'ready'; mime_type:'image/jpeg'|'image/png'; size_bytes:number; width:number; height:number; created_at:string; ready_at:string};
 export type LocalPhoto = {uri:string; width:number; height:number; size:number;file?:Blob};
 export type VisitRejection='too_far'|'poor_accuracy'|'stale_location'|'future_location'|'inactive_place'|'photo_not_ready';
-export type VisitInput={photo_id:string;walk_id?:string;location:{lat:number;lon:number;accuracy_m:number;observed_at:string}};
+export type VisitInput={captured_at?:string;photo_id:string;walk_id?:string;location:{lat:number;lon:number;accuracy_m:number;observed_at:string}};
 export type VisitOutcome={visit:{id:number;place_id:number;photo_id:string;status:'confirmed'|'rejected';created_at:string;confirmed_at?:string;rejection_code?:VisitRejection};xp_awarded:0|100;error?:{code:VisitRejection;message:string}};
 const visitReasons:VisitRejection[]=['too_far','poor_accuracy','stale_location','future_location','inactive_place','photo_not_ready'];
 export function decodeVisitOutcome(value:unknown):VisitOutcome{
@@ -88,14 +87,7 @@ export function decodeExploration(value:unknown):Exploration{
  if(collections.length>10)return invalid();
  return {discovered_places:count,achievements,collections};
 }
-function decodeCapture(value:unknown):CaptureAttempt{
- const v=object(value);const id=named(v.id);if(!/^[a-f0-9-]{36}$/i.test(id)||!['draft','confirmed','cancelled'].includes(String(v.status)))return invalid();
- const candidates=array(v.candidates,value=>{const c=object(value);const distance=Number(c.distance_m);if(typeof c.distance_m!=='number'||!Number.isFinite(distance)||distance<0||distance>150)return invalid();if(typeof c.lat!=='number'||!Number.isFinite(c.lat)||Math.abs(c.lat)>90||typeof c.lon!=='number'||!Number.isFinite(c.lon)||Math.abs(c.lon)>180)return invalid();return {id:integer(c.id),name:named(c.name),distance_m:distance,lat:c.lat,lon:c.lon};});
- if(new Set(candidates.map(c=>c.id)).size!==candidates.length)return invalid();
- const photo=v.photo_id===null?null:named(v.photo_id);if(photo!==null&&!/^[a-f0-9-]{36}$/i.test(photo))return invalid();
- return {id,status:v.status as CaptureAttempt['status'],candidates,photo_id:photo,photo_ready:boolean(v.photo_ready),selected_place_id:v.selected_place_id===null?null:integer(v.selected_place_id),expires_at:timestamp(v.expires_at),...(v.outcome?{outcome:decodeVisitOutcome(v.outcome)}:{})};
-}
-export type RequestOptions = { signal?: AbortSignal; timeoutMs?: number };
+export type RequestOptions = { uploadKey?:string; signal?: AbortSignal; timeoutMs?: number };
 export { ApiError } from './errors.ts';
 export type { ErrorKind } from './errors.ts';
 
@@ -182,7 +174,7 @@ export function decodeUploadedPhoto(value:unknown):UploadedPhoto {
 }
 function credentials(input: Credentials): Credentials {
  const email=input.email.trim();const length=[...input.password].length;
- if(!email||email.length>254||length<12||length>128)throw new ApiError('invalid_request','Введите email и пароль длиной 12–128 символов.');
+ if(!email||email.length>254||length<8||length>128)throw new ApiError('invalid_request','Введите email и пароль длиной 8–128 символов.');
  return {email,password:input.password};
 }
 export type TransportOptions = {
@@ -194,7 +186,7 @@ export type ApiRequest = <T>(path: string, decode: (value: unknown, status: numb
 export function createApiClient(options: { baseUrl?: string; fetcher?: typeof fetch; timeoutMs?: number } = {}) {
   async function request<T>(path: string, decode: (value: unknown, status:number) => T, requestOptions: RequestOptions = {}, transport: TransportOptions = {}): Promise<T> {
     const base = options.baseUrl === undefined ? getApiBaseUrl() : parseApiBaseUrl(options.baseUrl);
-    const timeoutMs = requestOptions.timeoutMs ?? options.timeoutMs ?? (transport.binary ? 60000 : 10000);
+    const timeoutMs = requestOptions.timeoutMs ?? options.timeoutMs ?? 10000;
     if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) throw new ApiError('invalid_request', 'Некорректное время ожидания запроса.');
     const controller = new AbortController();
     let timedOut = false;
@@ -260,18 +252,16 @@ export function createApiClient(options: { baseUrl?: string; fetcher?: typeof fe
     }
   }
   return {
+    syncManifest: (accessToken:string,signal:AbortSignal)=>request('/v1/me/sync',value=>{
+      const data=value as {visits:string;routes:string;walks:Record<string,string>};
+      const stamp=(v:unknown)=>typeof v==='string'&&/^[0-9a-f]{32}$/.test(v);
+      if(!stamp(data?.visits)||!stamp(data.routes)||!data.walks||typeof data.walks!=='object'||
+         Array.isArray(data.walks)||!Object.values(data.walks).every(stamp))return invalid();
+      return data;
+    },{signal},{accessToken}),
     oauth: createOAuthAPI(request,options.baseUrl === undefined ? getApiBaseUrl() : parseApiBaseUrl(options.baseUrl)),
     quests: createQuestApi(request),
     walks: createWalkApi(request),
-    createCapture:(id:string,location:VisitInput['location'],accessToken:string,o?:RequestOptions)=>request(`/v1/captures/${captureId(id)}`,decodeCapture,o,{method:'PUT',body:{location},accessToken}),
-    getCapture:(id:string,accessToken:string,o?:RequestOptions)=>request(`/v1/captures/${captureId(id)}`,decodeCapture,o,{accessToken}),
-    uploadCapture:(id:string,photo:LocalPhoto,accessToken:string,o:RequestOptions={})=>{
-      if(!photo.uri.startsWith('file://')||photo.size<1||photo.size>10*1024*1024)throw new ApiError('invalid_request','Снимок недоступен. Переснимите его.');
-      const form=new FormData();form.append('file',photo.file??({uri:photo.uri,type:'image/jpeg',name:'capture.jpg'} as unknown as Blob));
-      return request(`/v1/captures/${captureId(id)}/photo`,decodeCapture,{...o,timeoutMs:o.timeoutMs??60000},{method:'PUT',form,accessToken});
-    },
-    confirmCapture:(id:string,place:number,accessToken:string,o?:RequestOptions)=>request(`/v1/captures/${captureId(id)}/confirm`,decodeVisitOutcome,o,{method:'POST',body:{place_id:place},accessToken}),
-    cancelCapture:(id:string,accessToken:string,o?:RequestOptions)=>request(`/v1/captures/${captureId(id)}`,()=>undefined,o,{method:'DELETE',accessToken}),
     getExploration:(accessToken:string,o?:RequestOptions)=>request('/v1/me/exploration',decodeExploration,o,{accessToken}),
     deleteAccount:(password:string,accessToken:string,o?:RequestOptions)=>request('/v1/me',()=>undefined,o,{method:'DELETE',body:{password},accessToken}),
     hideVisit:(id:number,accessToken:string,o?:RequestOptions)=>{
@@ -291,7 +281,7 @@ export function createApiClient(options: { baseUrl?: string; fetcher?: typeof fe
       const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
       const l=input.location;
       if(!Number.isSafeInteger(placeId)||placeId<1||!uuid.test(key)||!uuid.test(input.photo_id)||(input.walk_id!==undefined&&!uuid.test(input.walk_id))||!Number.isFinite(l.lat)||Math.abs(l.lat)>90||!Number.isFinite(l.lon)||Math.abs(l.lon)>180||!Number.isFinite(l.accuracy_m)||l.accuracy_m<0||!Number.isFinite(Date.parse(l.observed_at)))throw new ApiError('invalid_request','Некорректные параметры посещения.');
-      const body={photo_id:input.photo_id,...(input.walk_id?{walk_id:input.walk_id}:{}),location:{lat:l.lat,lon:l.lon,accuracy_m:l.accuracy_m,observed_at:l.observed_at}};
+      const body={photo_id:input.photo_id,...(input.captured_at?{captured_at:input.captured_at}:{}),...(input.walk_id?{walk_id:input.walk_id}:{}),location:{lat:l.lat,lon:l.lon,accuracy_m:l.accuracy_m,observed_at:l.observed_at}};
       return request(`/v1/places/${placeId}/visits`,(value,status)=>{const result=decodeVisitOutcome(value);if(![200,201,422].includes(status)||(status===422)!==(result.visit.status==='rejected'))return invalid();if(result.visit.place_id!==placeId||result.visit.photo_id.toLowerCase()!==input.photo_id.toLowerCase())return invalid();return result;},o,{method:'POST',body,accessToken,idempotencyKey:key,acceptStatus:422});
     },
     uploadPhoto:(placeId:number,photo:LocalPhoto,accessToken:string,o:RequestOptions={})=>{
@@ -299,7 +289,7 @@ export function createApiClient(options: { baseUrl?: string; fetcher?: typeof fe
       const form=new FormData();form.append('place_id',String(placeId));
       // Native camera supplies an Expo File for SDK 58 fetch; Node harness uses URI descriptors.
       form.append('file',photo.file??({uri:photo.uri,type:'image/jpeg',name:'visit.jpg'} as unknown as Blob));
-      return request('/v1/visits/photo-upload',value=>{const result=decodeUploadedPhoto(value);if(result.place_id!==placeId)return invalid();return result;},{...o,timeoutMs:o.timeoutMs??60000},{method:'POST',form,accessToken});
+      return request('/v1/visits/photo-upload',value=>{const result=decodeUploadedPhoto(value);if(result.place_id!==placeId)return invalid();return result;},{...o,timeoutMs:o.timeoutMs??60000},{method:'POST',form,accessToken,idempotencyKey:o.uploadKey});
     },
     discardPhoto:(photoId:string,accessToken:string,o?:RequestOptions)=>{
       if(!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(photoId))throw new ApiError('invalid_request','Некорректная фотография.');
@@ -339,5 +329,3 @@ export function createApiClient(options: { baseUrl?: string; fetcher?: typeof fe
 }
 
 export const api = createApiClient();
-
-function captureId(id:string){if(!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id))throw new ApiError('invalid_request','Некорректная попытка съёмки.');return id;}

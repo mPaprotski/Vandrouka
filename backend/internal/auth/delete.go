@@ -10,7 +10,7 @@ import (
 // DeleteAccount requires the current password and removes all families by FK cascade.
 // Media deletion jobs survive the account; delay them beyond any in-flight upload lease.
 func (p Postgres) DeleteAccount(ctx context.Context, owner int64, password string) error {
-	if owner < 1 || !utf8.ValidString(password) || len(password) > 512 || utf8.RuneCountInString(password) < 12 {
+	if owner < 1 || !utf8.ValidString(password) || len(password) > 512 || utf8.RuneCountInString(password) < 8 {
 		return ErrInvalidInput
 	}
 	tx, err := p.Pool.Begin(ctx)

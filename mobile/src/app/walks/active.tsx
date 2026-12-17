@@ -1,6 +1,9 @@
+import {usePendingPlaces} from '../../sync/engine';
+import { BackgroundButton } from '../../location/background';
+import { Text } from '../../components/ui/ThemedText';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { AppState, Text, View } from 'react-native';
+import { AppState, View } from 'react-native';
 import { ApiError } from '../../api/errors';
 import { useSession } from '../../auth/SessionProvider';
 import type { SessionController } from '../../auth/session';
@@ -96,9 +99,10 @@ function OwnedWalk({ owner, session }: { owner: number; session: SessionControll
     } catch (cause) { if (mounted.current && version === epoch.current) report(cause); }
     finally { saving.current = false; if (mounted.current) setBusy(false); }
   }
-  const next = walk?.variant.stops.find(s => walk.visits[String(s.place_id)] === undefined);
+  const waiting=usePendingPlaces(owner);
+  const next = walk?.variant.stops.find(s => walk.visits[String(s.place_id)] === undefined && !waiting.has(s.place_id));
   const shape = useMemo(() => walk ? mapWalk(walk.request, walk.variant) : null, [walk]);
-  const points = useMemo(() => walk?.variant.stops.map((s, i) => ({ id: s.place_id, name: s.name, lat: s.location.lat, lon: s.location.lon, order: i + 1, visited: walk.visits[String(s.place_id)] !== undefined })) ?? [], [walk]);
+  const points = useMemo(() => walk?.variant.stops.map((s, i) => ({ id: s.place_id, name: s.name, lat: s.location.lat, lon: s.location.lon, order: i + 1,  visited: walk.visits[String(s.place_id)] !== undefined || waiting.has(s.place_id) })) ?? [], [walk,waiting]);
   const pending = walkNeedsSync(walk);
   return <SectionScreen title={walk?.status === 'finished' ? 'Итоги прогулки' : 'Моя прогулка'}>
     {syncing && <Text accessibilityLiveRegion="polite">Синхронизируем прогулку…</Text>}
@@ -139,9 +143,10 @@ function OwnedWalk({ owner, session }: { owner: number; session: SessionControll
       {walk.status === 'active' && next && <>
         <Text>Следующая остановка — {next.name}</Text>
         <AppButton title="Открыть место" onPress={() => router.push({ pathname: '/places/[id]', params: { id: next.place_id } })} />
-        <AppButton title="Подтвердить посещение" disabled={!!pending || conflict} onPress={() => router.push({ pathname: '/capture/[id]', params: { id: next.place_id, walkId: walk.id } })} />
+        <AppButton title="Подтвердить посещение" disabled={conflict} onPress={() => router.push({ pathname: '/capture/[id]', params: { id: next.place_id, walkId: walk.id } })} />
       </>}
-      {!next && walk.status !== 'finished' && <Text>Все остановки подтверждены. Можно завершить прогулку.</Text>}
+      {!next && walk.status !== 'finished' && <Text>{walk.variant.stops.every(stop=>walk.visits[String(stop.place_id)]!==undefined)?'Все остановки подтверждены. Можно завершить прогулку.':'Остановки ожидают подтверждения сервером.'}</Text>}
+      {walk.status === 'active' && <BackgroundButton owner={owner} />}
       {walk.status === 'active' && <AppButton title="Пауза" disabled={conflict} loading={busy} onPress={() => void action('pause')} />}
       {walk.status === 'paused' && <AppButton title="Продолжить" disabled={conflict} loading={busy} onPress={() => void action('resume')} />}
       {walk.status !== 'finished' && !finishing && <AppButton title="Завершить прогулку" disabled={busy || conflict} variant="secondary" onPress={() => setFinishing(true)} />}
@@ -151,9 +156,9 @@ function OwnedWalk({ owner, session }: { owner: number; session: SessionControll
         <AppButton title="Продолжить прогулку" disabled={busy} variant="secondary" onPress={() => setFinishing(false)} />
       </>}
       <AppButton title={showMap ? 'Показать список' : 'Показать карту'} variant="secondary" onPress={() => setShowMap(!showMap)} />
-      {showMap && shape && <View style={{ height: 440 }}><PlacesMap token={getMapboxToken()} places={points} route={shape.route} position={null} onShowList={() => setShowMap(false)} onSelect={id => router.push({ pathname: '/places/[id]', params: { id } })} /></View>}
+      {showMap && shape && <View style={{ height: 440 }}><PlacesMap token={getMapboxToken()} places={points} route={shape.route} onShowList={() => setShowMap(false)} onSelect={id => router.push({ pathname: '/places/[id]', params: { id } })} /></View>}
       {!showMap && <WalkStopList stops={walk.variant.stops} timezone={walk.timezone} visits={walk.visits}
-        onConfirm={walk.status === 'active' && !pending && !conflict ? id => router.push({ pathname: '/capture/[id]', params: { id, walkId: walk.id } }) : undefined} />}
+        onConfirm={walk.status === 'active' && !conflict ? id => router.push({ pathname: '/capture/[id]', params: { id, walkId: walk.id } }) : undefined} />}
       {walk.status === 'finished' && <AppButton title="Новая прогулка" disabled={!!pending || conflict} onPress={() => router.replace('/walks')} />}
     </>}
     <AppButton title="Мои прогулки" variant="secondary" onPress={() => router.push('/walks/history')} />
