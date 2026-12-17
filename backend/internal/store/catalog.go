@@ -74,7 +74,7 @@ func (s *Catalog) ListCategories(ctx context.Context, city string) ([]places.Cat
 
 // Correlated aggregates avoid multiplying related rows and provide a consistent snapshot.
 const placeSelect = `SELECT p.id,p.slug,c.slug,p.name,COALESCE(p.summary,''),p.lat,p.lon,
- p.importance,p.must_see,p.visit_minutes,p.hours_known,p.price_known,p.verified_at::text,p.updated_at,
+ p.importance,p.must_see,p.visit_minutes,p.hours_known,p.price_known,p.verified_at::text,p.updated_at,p.editorial,
  COALESCE((SELECT jsonb_agg(cat.slug ORDER BY cat.slug) FROM place_categories pc JOIN categories cat ON cat.id=pc.category_id WHERE pc.place_id=p.id),'[]'),
  COALESCE((SELECT jsonb_agg(jsonb_build_object('weekday',h.weekday,'open_time',to_char(h.open_time,'HH24:MI'),'close_time',CASE WHEN h.close_time='24:00'::time THEN '24:00' ELSE to_char(h.close_time,'HH24:MI') END) ORDER BY h.weekday,h.open_time) FROM opening_hours h WHERE h.place_id=p.id),'[]'),
  COALESCE((SELECT jsonb_agg(jsonb_build_object('date',e.date::text,'closed',e.is_closed,'open_time',to_char(e.open_time,'HH24:MI'),'close_time',CASE WHEN e.close_time='24:00'::time THEN '24:00' ELSE to_char(e.close_time,'HH24:MI') END,'note',COALESCE(e.note,'')) ORDER BY e.date) FROM opening_exceptions e WHERE e.place_id=p.id),'[]'),
@@ -85,7 +85,7 @@ const placeSelect = `SELECT p.id,p.slug,c.slug,p.name,COALESCE(p.summary,''),p.l
 func scanPlace(row pgx.Row) (places.Place, error) {
 	var p places.Place
 	var categories, hours, exceptions, prices, links []byte
-	err := row.Scan(&p.ID, &p.Slug, &p.City, &p.Name, &p.Summary, &p.Lat, &p.Lon, &p.Importance, &p.MustSee, &p.VisitMinutes, &p.HoursKnown, &p.PriceKnown, &p.VerifiedAt, &p.UpdatedAt, &categories, &hours, &exceptions, &prices, &links)
+	err := row.Scan(&p.ID, &p.Slug, &p.City, &p.Name, &p.Summary, &p.Lat, &p.Lon, &p.Importance, &p.MustSee, &p.VisitMinutes, &p.HoursKnown, &p.PriceKnown, &p.VerifiedAt, &p.UpdatedAt, &p.Editorial, &categories, &hours, &exceptions, &prices, &links)
 	if err != nil {
 		return p, err
 	}

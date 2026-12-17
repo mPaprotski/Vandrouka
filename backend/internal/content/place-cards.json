@@ -35,18 +35,7 @@
   "minsk/azgur-museum": {
     "address": "Минск, улица Заира Азгура, 8",
     "summary": "Мастерская скульптора Заира Азгура с его произведениями и мемориальной коллекцией.",
-    "links": [
-      {
-        "kind": "official",
-        "url": "https://azgur.by/en/",
-        "title": "Официальный сайт"
-      },
-      {
-        "kind": "official",
-        "url": "https://azgur.museum.by/",
-        "title": "Музей на портале «Музеи Беларуси»"
-      }
-    ]
+    "links": []
   },
   "minsk/basilian-convent-building": {
     "address": "Минск, улица Энгельса, 1",
@@ -74,11 +63,6 @@
     "address": "Минск, площадь Парижской Коммуны, 1",
     "summary": "Театр оперы и балета на площади Парижской Коммуны.",
     "links": [
-      {
-        "kind": "official",
-        "url": "https://bolshoibelarus.by/rus/",
-        "title": "Большой театр Беларуси"
-      },
       {
         "kind": "encyclopedia",
         "url": "https://ru.wikipedia.org/wiki/Большой_театр_Беларуси",
@@ -133,13 +117,7 @@
   "minsk/first-congress-museum": {
     "address": "Минск, проспект Независимости, 31А",
     "summary": "Небольшой музей у Свислочи на проспекте Независимости, 31а.",
-    "links": [
-      {
-        "kind": "official",
-        "url": "https://histmuseum.by/",
-        "title": "Национальный исторический музей — головное учреждение"
-      }
-    ]
+    "links": []
   },
   "minsk/freedom-square-manor": {
     "address": "Минск, площадь Свободы, 15",
@@ -210,13 +188,7 @@
   "minsk/kupala-museum": {
     "address": "Минск, улица Янки Купалы, 4",
     "summary": "Музей на улице Янки Купалы, посвящённый жизни и творчеству поэта.",
-    "links": [
-      {
-        "kind": "official",
-        "url": "https://kupala-museum.by/navedvalniku/kosht-paslug",
-        "title": "Информация для посетителей"
-      }
-    ]
+    "links": []
   },
   "minsk/kupala-park": {
     "address": "Минск, парк имени Янки Купалы",
@@ -355,11 +327,6 @@
     "summary": "Внешний осмотр католического собора на площади Свободы, напротив ратуши.",
     "links": [
       {
-        "kind": "official",
-        "url": "https://katedra.by/",
-        "title": "Официальный сайт"
-      },
-      {
         "kind": "encyclopedia",
         "url": "https://ru.wikipedia.org/wiki/Собор_Пресвятого_Имени_Пресвятой_Девы_Марии_(Минск)",
         "title": "Википедия"
@@ -426,11 +393,6 @@
     "summary": "Внешний осмотр главного корпуса академии на проспекте Независимости, 66.",
     "links": [
       {
-        "kind": "official",
-        "url": "https://nasb.gov.by/rus/about/kontakty/",
-        "title": "Официальный сайт"
-      },
-      {
         "kind": "encyclopedia",
         "url": "https://ru.wikipedia.org/wiki/Национальная_академия_наук_Беларуси",
         "title": "Википедия"
@@ -441,16 +403,6 @@
     "address": "Минск, улица Ленина, 20",
     "summary": "Музей белорусского и зарубежного искусства на улице Ленина.",
     "links": [
-      {
-        "kind": "official",
-        "url": "https://artmuseum.by/",
-        "title": "Часы работы и адрес"
-      },
-      {
-        "kind": "official",
-        "url": "https://artmuseum.by/services",
-        "title": "Билеты и услуги"
-      },
       {
         "kind": "encyclopedia",
         "url": "https://fr.wikipedia.org/wiki/Musée_national_des_Beaux-Arts_de_Biélorussie",
@@ -466,16 +418,6 @@
         "kind": "encyclopedia",
         "url": "https://ru.wikipedia.org/wiki/Национальный_исторический_музей_Республики_Беларусь",
         "title": "Википедия"
-      },
-      {
-        "kind": "official",
-        "url": "https://histmuseum.by/",
-        "title": "Официальный сайт музея"
-      },
-      {
-        "kind": "official",
-        "url": "https://histmuseum.by/informacziya-dlya-posetitelej/",
-        "title": "Информация для посетителей"
       }
     ]
   },
@@ -483,11 +425,6 @@
     "address": "Минск, проспект Независимости, 116",
     "summary": "Библиотека в здании необычной многогранной формы.",
     "links": [
-      {
-        "kind": "official",
-        "url": "https://www.nlb.by/",
-        "title": "Национальная библиотека Беларуси"
-      },
       {
         "kind": "encyclopedia",
         "url": "https://ru.wikipedia.org/wiki/Национальная_библиотека_Беларуси",
@@ -551,14 +488,9 @@
     ]
   },
   "minsk/roch-church": {
-    "address": "Минск, улица Золотая Горка",
+    "address": "Минск, проспект Независимости, 44А",
     "summary": "Внешний осмотр неоготического костёла на Золотой Горке, в стороне от проспекта Независимости.",
     "links": [
-      {
-        "kind": "official",
-        "url": "https://www.roch.by/",
-        "title": "Официальный сайт"
-      },
       {
         "kind": "encyclopedia",
         "url": "https://ru.wikipedia.org/wiki/Костёл_Пресвятой_Троицы_(Минск)",
@@ -581,11 +513,6 @@
     "address": "Минск, площадь Свободы, 2А",
     "summary": "Восстановленная ратуша с башней и колоннами на площади Свободы.",
     "links": [
-      {
-        "kind": "official",
-        "url": "https://minskmuseum.by/",
-        "title": "Музей истории города Минска"
-      },
       {
         "kind": "encyclopedia",
         "url": "https://ru.wikipedia.org/wiki/Минская_ратуша",
@@ -631,16 +558,6 @@
     "summary": "Дом-музей на Интернациональной улице, посвящённый культуре и искусству первой половины XIX века.",
     "links": [
       {
-        "kind": "official",
-        "url": "https://artmuseum.by/",
-        "title": "Часы работы филиала"
-      },
-      {
-        "kind": "official",
-        "url": "https://artmuseum.by/services?branchUrl=vankovich.artmuseum.by",
-        "title": "Билеты и услуги"
-      },
-      {
         "kind": "encyclopedia",
         "url": "https://ru.wikipedia.org/wiki/Дом_Ваньковичей",
         "title": "Википедия"
@@ -683,13 +600,7 @@
   "minsk/war-museum": {
     "address": "Минск, проспект Победителей, 8",
     "summary": "Экспозиция о войне с документами, предметами быта и военной техникой.",
-    "links": [
-      {
-        "kind": "official",
-        "url": "https://www.warmuseum.by/posetitelyam/rezhim-raboty-i-stoimost/",
-        "title": "Информация для посетителей"
-      }
-    ]
+    "links": []
   },
   "minsk/white-dacha": {
     "address": "Минск, улица Казинца, 54",

@@ -35,7 +35,17 @@ type CuratedContent struct {
 	Cover         Cover    `json:"cover"`
 }
 
+type Editorial struct {
+	Story       string `json:"story"`
+	Website     string `json:"website"`
+	Schedule    string `json:"schedule"`
+	Price       string `json:"price"`
+	HoursDetail string `json:"hours_detail"`
+	PriceDetail string `json:"price_detail"`
+}
+
 type Place struct {
+	Editorial         *Editorial      `json:"editorial,omitempty"`
 	Content           *CuratedContent `json:"content,omitempty"`
 	ID                int64           `json:"id"`
 	Slug              string          `json:"slug"`

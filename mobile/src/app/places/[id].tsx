@@ -51,7 +51,7 @@ function OwnedPlace({ id, owner, session }: { id: string; owner: number | null; 
   }, [owner, id]));
   const opened = pending || !!photoId || (visits.state.status === 'ready' && visits.state.ids.has(Number(id)));
   const place = state.status === 'success' ? state.data.place : undefined;
-  const entry = place ? (details as Record<string, {story:string; website:string}>)[place.city + '/' + place.slug] : undefined;
+  const entry = place?.editorial ?? (place ? (details as Record<string, {story:string; website:string}>)[place.city + '/' + place.slug] : undefined);
   const website = entry?.website ? safeSourceUrl(entry.website) : null;
   return <SafeAreaView edges={['left', 'right', 'bottom']} style={{ flex: 1, backgroundColor: colors.background }}>
     <ScrollView contentContainerStyle={{ flexGrow: 1, padding: height < 400 ? 6 : 12, width: '100%', maxWidth: 640, alignSelf: 'center', gap: 12 }}>

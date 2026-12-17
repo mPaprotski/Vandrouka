@@ -129,7 +129,18 @@ jobs:
 
       - name: Check migration round trip
         run: |
+          go run ./cmd/migrate up-to 30
+          psql "$POSTGRES_DSN" -v ON_ERROR_STOP=1 <<'SQL'
+          INSERT INTO places(city_id,slug,name,lat,lon,importance,visit_minutes,verified_at)
+          SELECT id,slug_to_test,'Before',53.9,27.5,3,5,current_date
+          FROM cities CROSS JOIN unnest(ARRAY['national-art-museum','white-dacha']) AS slug_to_test WHERE slug='minsk';
+          INSERT INTO ticket_prices(place_id,kind,amount) SELECT id,'adult',42 FROM places WHERE slug='national-art-museum';
+          SQL
           go run ./cmd/migrate up
+          test "$(psql "$POSTGRES_DSN" -Atc "SELECT count(*) FROM places WHERE length(editorial->>'story') > 0")" = 2
+          test "$(psql "$POSTGRES_DSN" -Atc "SELECT count(*) FROM opening_hours WHERE close_time='24:00'")" = 7
+          go run ./cmd/migrate down
+          test "$(psql "$POSTGRES_DSN" -Atc "SELECT count(*) FROM ticket_prices WHERE amount=42")" = 1
           go run ./cmd/migrate reset
           go run ./cmd/migrate up
 
