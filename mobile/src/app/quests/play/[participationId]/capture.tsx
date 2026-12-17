@@ -179,7 +179,7 @@ function Capture({ scope, id }: { scope: QuestScope; id: string }) {
         <Text style={questStyles.note}>Снимок обрабатывается на сервере.</Text>
         <AppButton title="Проверить снимок" variant="secondary" disabled={!!work} onPress={progress.refresh} />
       </>}
-      {showCamera && <CameraView ref={camera} style={questStyles.photo} pictureSize={size} facing="back" mode="picture"
+      {showCamera && <CameraView ref={camera} style={[questStyles.photo,{height:undefined,aspectRatio:1}]} pictureSize={size} facing="back" mode="picture"
         onCameraReady={() => void cameraReady()} onMountError={() => { setSize(undefined); setCameraError('Камера занята или недоступна.'); }} />}
       {cameraError && <Text accessibilityRole="alert" style={questStyles.error}>{cameraError}</Text>}
       {task && !ready && !record?.photo && !record?.submission && permission && !permission.granted &&
@@ -194,7 +194,7 @@ function Capture({ scope, id }: { scope: QuestScope; id: string }) {
             return takeLocalPhoto(camera.current);
           }, signal))} />}
 
-      {local.photo && !ready && <Image source={{ uri: local.photo.uri }} style={questStyles.photo}
+      {local.photo && !ready && <Image source={{ uri: local.photo.uri }} style={[questStyles.photo,{height:undefined,aspectRatio:1}]}
         accessibilityLabel="Предпросмотр исходного снимка" resizeMode="contain" resizeMethod="resize" />}
       {record?.photo && !local.photo && !ready && <Text style={questStyles.note}>Телефон очистил временный снимок. Сделайте новый или попробуйте восстановить ранее загруженное фото.</Text>}
       {!ready && local.photo && <AppButton title={uploadRetryAt ? 'Повтор пока недоступен' : record?.attempt ? 'Проверить и продолжить загрузку' : 'Загрузить фото'}
