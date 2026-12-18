@@ -9,6 +9,7 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -121,8 +122,7 @@ func (c *MapboxClient) Matrix(ctx context.Context, points []Point) (Matrix, erro
 }
 
 // Between assembles directed rectangular blocks using at most 25 coordinates.
-// For small catalogs, all coordinates share one request. Larger inputs use
-// blocks of 12 sources and 12 targets, preserving the original row/column order.
+// Square matrices can combine adjacent diagonal blocks in a single call.
 func (c *MapboxClient) Between(ctx context.Context, sources, targets []Point) (Matrix, error) {
 	if err := validateCoordinates(sources); err != nil {
 		return nil, err
@@ -142,6 +142,9 @@ func (c *MapboxClient) Between(ctx context.Context, sources, targets []Point) (M
 	}
 	if len(unique) <= 25 {
 		return c.block(ctx, sources, targets)
+	}
+	if slices.Equal(sources, targets) {
+		return c.square(ctx, sources)
 	}
 	result := make(Matrix, len(sources))
 	for i := range result {
