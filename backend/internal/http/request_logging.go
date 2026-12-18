@@ -39,7 +39,7 @@ func RequestLogging(next http.Handler) http.Handler {
 
 func endpointTemplate(path string) string {
 	switch path {
-	case "/v1/routes/jobs", "/v1/auth/oauth/attempts", "/v1/auth/oauth/complete", "/v1/me/exploration", "/v1/users/me/visits", "/v1/me/progress", "/v1/auth/refresh", "/v1/auth/logout", "/v1/visits/photo-upload", "/v1/auth/register", "/v1/auth/login", "/v1/me", "/health", "/v1/cities", "/v1/routes/generate", "/v1/routes/recalculate":
+	case "/v1/routes/jobs", "/v1/auth/oauth/attempts", "/v1/auth/oauth/complete", "/v1/me/exploration", "/v1/users/me/visits", "/v1/me/progress", "/v1/auth/refresh", "/v1/auth/logout", "/v1/visits/photo-upload", "/v1/auth/register", "/v1/auth/login", "/v1/me", "/health", "/ping", "/v1/cities", "/v1/routes/generate", "/v1/routes/recalculate":
 		return path
 	}
 	parts := strings.Split(path, "/")
