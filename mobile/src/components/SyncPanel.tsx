@@ -6,7 +6,7 @@ import * as FS from 'expo-file-system/legacy';
 import type {SessionController} from '../auth/session';
 import {database,scope,readSnapshot} from '../storage/database';
 import {jobs,observe,synchronize} from '../sync/engine';
-import type {PendingVisit} from '../sync/offline';
+import {manualRetry,type PendingVisit} from '../sync/offline';
 import {AppButton} from './ui/AppButton';
 import {Text} from './ui/ThemedText';
 
@@ -43,7 +43,7 @@ export function SyncPanel({owner,session,compact=false}:{owner:number;session:Se
        await db.runAsync("DELETE FROM snapshots WHERE scope IN (?,?) AND name NOT LIKE 'saved:%' AND name NOT IN ('calculation','lastSync')",scope(owner),scope(null));
        setMessage('Кэш очищен. Оригиналы, сохранённые маршруты и очередь остались на телефоне.');
      }else{
-       await synchronize(owner,session);
+       await synchronize(owner,session,true);
      }
      await refresh();
    }catch(e){setMessage(e instanceof Error?e.message:'Повторите попытку позже.');}
@@ -61,6 +61,7 @@ export function SyncPanel({owner,session,compact=false}:{owner:number;session:Se
      return <View key={row.id} style={{gap:4}}>
        <Text>Место №{item.place} · {new Date(item.captured).toLocaleString('ru-RU')}</Text>
        <Text>{'Не подтверждено'}{row.error?' · '+row.error:''}</Text>
+       {row.retry===manualRetry&&<Text>Не удалось прочитать ответ сервера. Нажмите «Синхронизировать», чтобы повторить отправку.</Text>}
        {row.retry<0&&<AppButton title="Скрыть запись и оставить фото" variant="secondary" onPress={()=>void database().then(db=>db.runAsync('DELETE FROM sync_queue WHERE scope=? AND id=? AND retry<0',scope(owner),row.id)).then(refresh).catch(()=>setMessage('Не удалось обновить очередь.'))}/>}
      </View>;
    })}

@@ -5,7 +5,7 @@ import {visitFixReady} from '../visits/photo.ts';
 
 export type PendingVisit={
   id:string; place:number; photo:Omit<LocalPhoto,'file'>; walkId?:string;
-  captured:string; location:VisitInput['location']; remote?:string;
+  captured:string; location:VisitInput['location']; remote?:string; malformedResponses?:number;
 };
 export function pendingVisit(id:string,place:number,photo:LocalPhoto,captured:number,fix:PositionFix,walkId?:string):PendingVisit{
   if(!visitFixReady(fix,Math.max(captured,fix.timestamp))||Math.abs(fix.timestamp-captured)>30000)throw Error('Не удалось определить точное положение в момент снимка. Переснимите фото.');
@@ -25,7 +25,10 @@ export async function replay(item:PendingVisit,ops:{
   }
   return ops.confirm({photo_id:remote,captured_at:item.captured,location:item.location,...(item.walkId?{walk_id:item.walkId}:{})});
 }
+// Separate a recoverable protocol mismatch from a final business rejection (-1).
+export const manualRetry = -2;
+
 export function delayFor(error:unknown,attempts:number){
-  if(error instanceof ApiError && error.status && error.status<500 && ![401,408,429].includes(error.status))return -1;
+  if(error instanceof ApiError && error.status !== undefined && error.status>=400 && error.status<500 && ![401,408,429].includes(error.status))return -1;
   return Math.max(error instanceof ApiError?error.retryAfterMs??0:0,Math.min(300000,5000*2**Math.min(6,attempts)));
 }
