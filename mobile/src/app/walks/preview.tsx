@@ -16,7 +16,7 @@ import { distance, duration, walkTime } from '../../walks/format';
 import { mapWalk } from '../../walks/geometry';
 import { getMapboxToken } from '../../map/document';
 import { useForegroundLocation } from '../../hooks/useForegroundLocation';
-import type { RecalculatedWalk, WalkInput, WalkResult, WalkVariant } from '../../walks/types';
+import type { RecalculatedWalk, WalkInput, WalkVariant } from '../../walks/types';
 
 export default function WalkPreview() {
   const { variantId } = useLocalSearchParams<{ variantId?: string }>();
@@ -27,8 +27,7 @@ export default function WalkPreview() {
     <AppButton title="Параметры прогулки" onPress={() => router.replace('/walks')} />
   </SectionScreen>;
   return <Preview key={`${variantId}:${calculation.request.start_at}`} variant={variant} request={calculation.request} timezone={calculation.result.timezone}
-    onRebuild={(request, result) => {
-      setCalculation({ request: { ...request, seed: result.seed }, result });
+    onRebuild={() => {
       setDraft({ ...draft, startMode: 'now' });
       router.replace('/walks/variants');
     }}
@@ -41,8 +40,10 @@ export default function WalkPreview() {
 
 function Preview({ variant, request, timezone, onApply, onRebuild }: {
   variant: WalkVariant; request: WalkInput; timezone: string; onApply: (proposal: RecalculatedWalk) => void;
-  onRebuild: (request: WalkInput, result: WalkResult) => void;
+  onRebuild: () => void;
 }) {
+  const {jobs,pendingRoute} = useWalkPlanner();
+  const rebuilding = useRef(false);
   const [view, setView] = useState<'map' | 'list'>('list');
   const [selectedId, setSelectedId] = useState<number>();
   const [proposal, setProposal] = useState<RecalculatedWalk>();
@@ -105,11 +106,22 @@ function Preview({ variant, request, timezone, onApply, onRebuild }: {
       if (!signal.aborted) { setProposal(data); setSelectedId(undefined); setChoosing(false); setMessage(''); }
     }, 'Пересчитываем путь и расписание…');
   }
+  function cancelRequest() {
+    pending.current?.abort();
+    pending.current = null;
+    setBusy(false);
+    setMessage('Запрос отменён.');
+    if (rebuilding.current) {
+      void jobs.discard().catch(()=>setMessage('Не удалось удалить расчёт.'));
+    }
+  }
   function rebuildNow() {
     void perform(async signal => {
       const updatedRequest = { ...request, start_at: new Date().toISOString() };
-      const result = await api.walks.generate(updatedRequest, { signal });
-      if (!signal.aborted) onRebuild(updatedRequest, result);
+      rebuilding.current=true;
+      try {
+        await jobs.run(updatedRequest,signal,onRebuild);
+      } finally { rebuilding.current=false; }
     }, 'Подбираем маршрут на текущее время…');
   }
   const candidates = catalog?.filter(p => !variant.stops.some(s => s.place_id === p.id) && p.name.toLocaleLowerCase('ru-RU').includes(query.trim().toLocaleLowerCase('ru-RU')));
@@ -158,7 +170,8 @@ function Preview({ variant, request, timezone, onApply, onRebuild }: {
     {message ? <Text accessibilityLiveRegion="polite">{message}</Text> : null}
     {requestId && <Text>Код обращения — {requestId}</Text>}
     {cooldown !== 0 && <Text>Повтор будет доступен после {new Date(cooldown).toLocaleTimeString('ru-RU')}.</Text>}
-    {busy && <AppButton title="Отменить запрос" variant="secondary" onPress={() => { pending.current?.abort(); pending.current = null; setBusy(false); setMessage('Запрос отменён.'); }} />}
+    {pendingRoute && !busy && <AppButton title="Продолжить расчёт в планировщике" variant="secondary" onPress={()=>router.replace('/walks')} />}
+    {busy && <AppButton title="Отменить запрос" variant="secondary" onPress={cancelRequest} />}
     <AppButton title="Другие варианты" variant="secondary" disabled={blocked || !!proposal} onPress={() => router.replace('/walks/variants')} />
     <AppButton title="Изменить параметры" variant="secondary" disabled={blocked || !!proposal} onPress={() => router.replace('/walks')} />
   </SectionScreen>;

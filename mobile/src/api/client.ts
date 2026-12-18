@@ -187,7 +187,7 @@ export type TransportOptions = {
   method?: 'POST' | 'PUT' | 'PATCH' | 'DELETE'; body?: unknown; form?: FormData;
   accessToken?: string; idempotencyKey?: string; acceptStatus?: number; binary?: boolean;
 };
-export type ApiRequest = <T>(path: string, decode: (value: unknown, status: number) => T, options?: RequestOptions, transport?: TransportOptions) => Promise<T>;
+export type ApiRequest = <T>(path: string, decode: (value: unknown, status: number, retryAfterMs?: number) => T, options?: RequestOptions, transport?: TransportOptions) => Promise<T>;
 
 function retryDelay(value:string|null):number|undefined {
   if (!value) return undefined;
@@ -197,7 +197,7 @@ function retryDelay(value:string|null):number|undefined {
 }
 
 export function createApiClient(options: { baseUrl?: string; fetcher?: typeof fetch; timeoutMs?: number } = {}) {
-  async function request<T>(path: string, decode: (value: unknown, status:number) => T, requestOptions: RequestOptions = {}, transport: TransportOptions = {}): Promise<T> {
+  async function request<T>(path: string, decode: (value: unknown, status:number, retryAfterMs?:number) => T, requestOptions: RequestOptions = {}, transport: TransportOptions = {}): Promise<T> {
     const base = options.baseUrl === undefined ? getApiBaseUrl() : parseApiBaseUrl(options.baseUrl);
     const timeoutMs = requestOptions.timeoutMs ?? options.timeoutMs ?? 10000;
     if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) throw new ApiError('invalid_request', 'Некорректное время ожидания запроса.');
@@ -248,7 +248,7 @@ export function createApiClient(options: { baseUrl?: string; fetcher?: typeof fe
         const retryAfterMs = retryDelay(response.headers.get('Retry-After'));
         throw new ApiError('http', message, { status, code, requestId, retryAfterMs });
       }
-      return decode(data,response.status);
+      return decode(data,response.status,response.status===202 ? retryDelay(response.headers.get('Retry-After')) : undefined);
     };
     try {
       return await Promise.race([work(), interrupted]);
