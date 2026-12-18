@@ -5,7 +5,7 @@ import type {SessionController} from '../auth/session';
 import {database,scope} from '../storage/database';
 import {cacheWalkDetails} from '../storage/history';
 import {syncWalk} from '../walks/diary';
-import {delayFor,manualRetry,replay,type PendingVisit} from './offline';
+import {delayFor,manualRetry,replay,visitDeadline,expiredVisitMessage,type PendingVisit} from './offline';
 
 type Job={id:string;payload:string;attempts:number;retry:number;error:string|null};
 const tails=new Map<number,Promise<void>>();
@@ -25,16 +25,33 @@ export async function jobs(owner:number){
 async function send(owner:number,session:SessionController,manual:boolean){
  const db=await database();
  const key=scope(owner);
+ // A single clock check is enough to rule out stale uploads in this batch.
+ let clock:Promise<number|undefined>|undefined;
  for(const job of await jobs(owner)){
    // Every trigger observes persisted backoff, including a manual sync.
    if(job.retry>Date.now() || (job.retry<0 && !(manual && job.retry===manualRetry)))continue;
    const item:PendingVisit=JSON.parse(job.payload);
    const live=session.getSnapshot();
    if(live.status!=='authenticated'||live.user.id!==owner)return;
+   const deadline=visitDeadline(item);
    let malformed=job.retry===manualRetry ? 0 : item.malformedResponses??0;
    try{
      const result=await replay(item,{
        upload:async()=>{
+         // replay() checkpoints the remote ID before confirming. A job without
+         // one has never sent a confirmation; a job with one must replay it.
+         if(Date.now()>deadline){
+           // A failure of the clock endpoint is not a rejection of this visit.
+           clock??=api.health().then(value=>value.serverTime).catch(error=>{
+             throw new ApiError('network','Не удалось сверить время с сервером. Повторим позже.',{
+               code:'clock_unavailable',retryAfterMs:error instanceof ApiError?error.retryAfterMs:undefined,
+             });
+           });
+           const serverTime=await clock;
+           if(serverTime!==undefined && serverTime>deadline){
+             throw new ApiError('http',expiredVisitMessage,{status:400,code:'offline_visit_expired'});
+           }
+         }
          const photo={...item.photo,file:photoFile(item.photo.uri)};
          const uploaded=await session.withAccess(token=>api.uploadPhoto(item.place,photo,token,{uploadKey:item.id}),owner);
          return uploaded.id;
@@ -46,7 +63,8 @@ async function send(owner:number,session:SessionController,manual:boolean){
          await db.runAsync('UPDATE sync_queue SET payload=? WHERE scope=? AND id=?',JSON.stringify(saved),key,item.id);
        },
        confirm:async input=>{
-         if(item.walkId)await syncWalk(owner,session);
+         // A stale local walk must not block retrieving an already committed visit.
+         if(item.walkId && (!item.remote || Date.now()<=deadline))await syncWalk(owner,session);
          await linkPhoto(owner,item.photo.uri,input.photo_id);
          try{
            return await session.withAccess(token=>api.confirmVisit(item.place,item.id,input,token,{timeoutMs:60000}),owner);
@@ -68,7 +86,10 @@ async function send(owner:number,session:SessionController,manual:boolean){
          await cacheWalkDetails(item.walkId,owner,session,new AbortController().signal).catch(()=>{});
        }
      }else{
-       await db.runAsync('UPDATE sync_queue SET retry=-1,error=? WHERE scope=? AND id=?',result.error?.message??'Посещение отклонено',key,item.id);
+       const message=result.visit.rejection_code==='stale_location'
+         ? 'Геопозиция на момент съёмки старше 24 часов. Фото осталось на телефоне.'
+         : result.error?.message??'Посещение отклонено';
+       await db.runAsync('UPDATE sync_queue SET retry=-1,error=? WHERE scope=? AND id=?',message,key,item.id);
      }
    }catch(error){
      const current=session.getSnapshot();
@@ -78,13 +99,15 @@ async function send(owner:number,session:SessionController,manual:boolean){
        error.status!==undefined && error.status>=200 && error.status<300;
      malformed=unreadable ? malformed+1 : 0;
      const retry=delay<0 ? -1 : malformed>=3 ? manualRetry : Date.now()+delay;
+     const message=error instanceof ApiError && error.code==='offline_visit_expired'
+       ? expiredVisitMessage : error instanceof Error?error.message:'Ошибка отправки';
      // Update only the counter in the current payload. A checkpoint may have
      // added a remote photo ID or detached a closed walk since jobs() ran.
      await db.runAsync(
        `UPDATE sync_queue SET attempts=attempts+1,retry=?,error=?,
         payload=json_set(payload,'$.malformedResponses',?) WHERE scope=? AND id=?`,
-       retry,error instanceof Error?error.message:'Ошибка отправки',malformed,key,item.id);
-     if(delay>=0 && error instanceof ApiError && error.kind==='network')break;
+       retry,message,malformed,key,item.id);
+     if(delay>=0 && error instanceof ApiError && error.kind==='network'&&error.code!=='clock_unavailable')break;
    }finally{changed();}
  }
 }

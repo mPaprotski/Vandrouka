@@ -7,6 +7,22 @@ export type PendingVisit={
   id:string; place:number; photo:Omit<LocalPhoto,'file'>; walkId?:string;
   captured:string; location:VisitInput['location']; remote?:string; malformedResponses?:number;
 };
+// The server checks both timestamps independently and accepts equality.
+export function visitDeadline(item:PendingVisit){
+  return Math.min(Date.parse(item.captured),Date.parse(item.location.observed_at))+24*60*60*1000;
+}
+export const expiredVisitMessage='За 24 часа не удалось подтвердить посещение. Фото осталось на телефоне. Для нового посещения сделайте снимок на месте.';
+
+export function pendingVisitNotice(item:PendingVisit,now:number){
+  const deadline=visitDeadline(item);
+  if(now>deadline){
+    return item.remote
+      ? 'Срок мог истечь. Проверим, было ли посещение уже принято сервером.'
+      : 'Срок мог истечь. Сверим время с сервером при подключении.';
+  }
+  return 'Ожидает подтверждения. Подключитесь к сети до '+new Date(deadline).toLocaleString('ru-RU')+'.';
+}
+
 export function pendingVisit(id:string,place:number,photo:LocalPhoto,captured:number,fix:PositionFix,walkId?:string):PendingVisit{
   if(!visitFixReady(fix,Math.max(captured,fix.timestamp))||Math.abs(fix.timestamp-captured)>30000)throw Error('Не удалось определить точное положение в момент снимка. Переснимите фото.');
   const {uri,width,height,size}=photo;

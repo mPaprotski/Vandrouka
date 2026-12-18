@@ -299,6 +299,50 @@ func TestConfirmationPostgresIntegration(t *testing.T) {
 		t.Fatal("first-place race", total)
 	}
 
+	for _, tc := range []struct {
+		name           string
+		age, fixLead   time.Duration
+		expired, stale bool
+	}{
+		{name: "23h59", age: 23*time.Hour + 59*time.Minute},
+		{name: "exactly 24h", age: 24 * time.Hour},
+		{name: "one ms over", age: 24*time.Hour + time.Millisecond, expired: true},
+		{name: "24h01", age: 24*time.Hour + time.Minute, expired: true},
+		{name: "GPS expires first", age: 24 * time.Hour, fixLead: time.Second, stale: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			proof := input(photo(owner, true))
+			shot := now.Add(-tc.age)
+			proof.CapturedAt = &shot
+			proof.Location.ObservedAt = shot.Add(-tc.fixLead)
+			key := uuid.NewString()
+			if _, err := pool.Exec(ctx, "UPDATE visit_photos SET client_upload_id=$1 WHERE id=$2", key, proof.PhotoID); err != nil {
+				t.Fatal(err)
+			}
+			before, awards := count("visits"), count("xp_transactions")
+			got, err := confirm(key, proof)
+			if tc.expired {
+				if !errors.Is(err, ErrOfflineExpired) || count("visits") != before || count("xp_transactions") != awards {
+					t.Fatal("expired visit changed progress", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.stale {
+				if got.Visit.RejectionCode == nil || *got.Visit.RejectionCode != StaleLocation {
+					t.Fatal("old GPS accepted")
+				}
+			} else if got.Visit.Status != Confirmed {
+				t.Fatal("eligible offline visit rejected")
+			}
+			replay, err := s.Confirm(ctx, owner, place, key, proof, now.Add(48*time.Hour))
+			if err != nil || !replay.Replay || replay.Visit.ID != got.Visit.ID || count("visits") != before+1 || count("xp_transactions") != awards {
+				t.Fatal("late replay changed outcome", err)
+			}
+		})
+	}
 	offline := input(photo(owner, true))
 	captured := now.Add(-3 * time.Hour)
 	offline.CapturedAt = &captured

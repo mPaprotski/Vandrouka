@@ -125,7 +125,7 @@ const sectionStyles = useSectionStyles();
   {cameraError&&<ErrorState message={cameraError} onRetry={()=>{setCameraError(undefined);setReady(false);setCameraKey(v=>v+1);}} />}
   {!!notice&&<Text accessibilityRole="alert" style={styles.error}>{notice}</Text>}
   {permission?.granted&&<>
-   <Text style={sectionStyles.note}>Фото и координаты сохранятся в вашем профиле. Лица останутся видимыми.</Text>
+   <Text style={sectionStyles.note}>Фото сохранится на телефоне. Для подтверждения сервер должен получить снимок и координаты в течение 24 часов. Лица останутся видимыми.</Text>
    <AppButton title={saving?'Сохраняем снимок и геопозицию…':'Сделать снимок'} disabled={saving||!ready||!active||!focused} onPress={()=>void capture()} />
    {!!notice&&<AppButton title="Настройки геолокации" variant="secondary" onPress={()=>void Linking.openSettings().catch(()=>{})} />}
   </>}

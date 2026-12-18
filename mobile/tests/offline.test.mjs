@@ -27,3 +27,13 @@ test('server backoff is respected and invalid requests stop automatic retries',(
  assert.equal(delayFor(new ApiError('http','invalid',{status:400}),0),-1);
  assert.equal(delayFor(new ApiError('timeout','timeout'),200),300000);
 });
+
+test('pending visit shows the earlier deadline, then distinguishes a possible replay',async()=>{
+ const {visitDeadline,pendingVisitNotice}=await import('../src/sync/offline.ts');
+ const queued=pendingVisit('uuid',1,photo,now,{...fix,timestamp:now-30000});
+ const limit=now+86400000-30000;
+ assert.equal(visitDeadline(queued),limit);
+ assert.match(pendingVisitNotice(queued,limit),/Ожидает подтверждения/);
+ assert.match(pendingVisitNotice(queued,limit+1),/Сверим время/);
+ assert.match(pendingVisitNotice({...queued,remote:'ready'},limit+1),/уже принято/);
+});
