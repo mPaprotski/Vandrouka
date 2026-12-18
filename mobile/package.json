@@ -47,7 +47,7 @@
   "scripts": {
     "start": "expo start --go",
     "typecheck": "tsc --noEmit",
-    "lint": "expo lint",
+    "lint": "expo lint && eslint src --max-warnings 0",
     "start:usb": "expo start --go --localhost --port 8081 --max-workers 2",
     "test": "node --experimental-strip-types --test tests/*.test.mjs"
   },
