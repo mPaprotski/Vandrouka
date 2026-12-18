@@ -224,6 +224,9 @@ jobs:
       - name: Validate API contract and examples
         run: '"$RUNNER_TEMP/openapi-venv/bin/python" scripts/check_openapi.py'
 
+      - name: Test external monitor without network access
+        run: '"$RUNNER_TEMP/openapi-venv/bin/python" scripts/test_ping_monitor.py'
+
   docker:
     name: Build API Docker image
     runs-on: ubuntu-latest

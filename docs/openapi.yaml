@@ -1907,6 +1907,12 @@ paths:
           description: Cached cover is current
         '404':
           description: Unknown cover
+  /ping:
+    get:
+      summary: Проверить доступность HTTP без обращения к базе и внешним сервисам
+      responses:
+        '204':
+          description: Процесс отвечает. Готовность базы проверяет /health.
   /health:
     get:
       operationId: health

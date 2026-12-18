@@ -85,6 +85,7 @@ func run() error {
 	defer pool.Close()
 	r := chi.NewRouter()
 	r.Use(apihttp.RequestLogging)
+	registerPing(r)
 	if cfg.OAuthProbeEnabled {
 		probe, err := oauthprobe.FromEnvironment()
 		if err != nil {
@@ -253,4 +254,11 @@ func health(ping func(context.Context) error) http.HandlerFunc {
 		}
 		apihttp.JSON(w, http.StatusOK, map[string]any{"status": "ok", "server_time": time.Now().UTC().Truncate(time.Millisecond)})
 	}
+}
+
+func registerPing(r chi.Router) {
+	r.Get("/ping", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		w.WriteHeader(http.StatusNoContent)
+	})
 }
