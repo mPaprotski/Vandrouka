@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { api } from '../../api/client';
 import { useSession } from '../../auth/SessionProvider';
 import type { SessionController } from '../../auth/session';
+import { placeCity } from '../../places/catalogReads';
 import details from '../../places/details.json';
 import { safeSourceUrl } from '../../places/presentation';
 import { jobs } from '../../sync/sender';
@@ -31,8 +32,7 @@ function OwnedPlace({ id, owner, session }: { id: string; owner: number | null; 
   const load = useCallback(async (signal: AbortSignal) => {
     const place = await api.getPlace(id, { signal });
     await writeSnapshot(null,'place:'+id,place).catch(()=>{});
-    const cities = await api.listCities({ signal });
-    return { place, city: cities.find(city => city.slug === place.city) };
+    return { place, city: await placeCity(place.city, api.listCities, signal) };
   }, [id]);
   const { state, retry } = useCachedResource(null,'details:'+id,load);
   const visits = useVisitedPlaces(owner, session);

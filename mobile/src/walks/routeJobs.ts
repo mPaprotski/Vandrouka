@@ -1,3 +1,4 @@
+import { transientRead } from '../places/catalogReads.ts';
 import { ApiError } from '../api/errors.ts';
 import type { createWalkApi } from './api.ts';
 import { validateWalkInput } from './session.ts';
@@ -72,14 +73,15 @@ export function createRouteJobs(service: Service, storage: Storage, sleep = paus
     let job = state.pending;
     if (input) {
       // Keep the previous recovery point until the server accepts its replacement.
-      const started = await service.startJob(input,{signal});
+      const started = await service.startJob(input,{signal,timeoutMs:30000});
       check();
       const now = Date.now();
       job = {request:input,id:started.id,started:now,nextPoll:now+(started.retryAfterMs??1000)};
       await save({...state,pending:job});
     }
     if (!job) throw expired();
-    const deadline = Date.now()+waitLimit;
+    const deadline = Math.min(Date.now()+waitLimit, job.started+recoveryLimit);
+    let failures = 0;
     for (;;) {
       check();
       const now = Date.now();
@@ -109,6 +111,7 @@ export function createRouteJobs(service: Service, storage: Storage, sleep = paus
           onComplete?.();
           return calculation;
         }
+        failures = 0;
         delay = result.retryAfterMs??10000;
       } catch (error) {
         check();
@@ -117,11 +120,15 @@ export function createRouteJobs(service: Service, storage: Storage, sleep = paus
           await discard();
           throw expired();
         }
-        if (error.status!==429) {
+        if (error.status===429) {
+          delay = error.retryAfterMs??10000;
+        } else if (transientRead(error) && failures < 2) {
+          // Retry only the saved GET. Never replay a POST with unknown outcome.
+          delay = failures++ === 0 ? 1500 : 3000;
+        } else {
           if (error.status && error.status>=400 && error.status<500 && error.status!==408) await discard();
           throw error;
         }
-        delay = error.retryAfterMs??10000;
       }
       job = {...job,nextPoll:Date.now()+delay};
       await save({...state,pending:job});

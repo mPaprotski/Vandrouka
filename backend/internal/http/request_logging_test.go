@@ -84,7 +84,10 @@ func TestRequestLoggingPanicAndTimeout(t *testing.T) {
 	}
 }
 func TestRequestLogPathTemplates(t *testing.T) {
-	for path, want := range map[string]string{"/v1/places/123": "/v1/places/{id}", "/v1/cities/minsk/places": "/v1/cities/{slug}/places", "/private-token/53.9": "/unmatched", "/health": "/health"} {
+	for path, want := range map[string]string{
+		"/v1/routes/jobs":                   "/v1/routes/jobs",
+		"/v1/routes/jobs/private-job-token": "/v1/routes/jobs/{job_id}",
+		"/v1/places/123":                    "/v1/places/{id}", "/v1/cities/minsk/places": "/v1/cities/{slug}/places", "/private-token/53.9": "/unmatched", "/health": "/health"} {
 		if endpointTemplate(path) != want {
 			t.Fatal(path)
 		}

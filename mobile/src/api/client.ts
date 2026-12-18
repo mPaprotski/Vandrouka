@@ -2,6 +2,7 @@ import {createOAuthAPI} from '../auth/oauth-api.ts';
 import { createWalkApi } from '../walks/api.ts';
 import { ApiError } from './errors.ts';
 import { createQuestApi } from '../quests/api.ts';
+import { transientRead } from '../places/catalogReads.ts';
 import { briefSummary } from '../places/presentation.ts';
 import { getApiBaseUrl, parseApiBaseUrl } from '../config/api.ts';
 
@@ -336,11 +337,16 @@ export function createApiClient(options: { baseUrl?: string; fetcher?: typeof fe
     },
     getPlace: (id: string, o?: RequestOptions) => {
       if (!/^[1-9][0-9]*$/.test(id) || !Number.isSafeInteger(Number(id))) return Promise.reject(new ApiError('invalid_request', 'Некорректная ссылка на место.'));
-      return request(`/v1/places/${id}`, value => {
+      const read = () => request(`/v1/places/${id}`, value => {
         const result = details(value);
         if (result.id !== Number(id)) return invalid();
         return result;
       }, o);
+      return read().catch(error => {
+        // A caller-specified timeout is a hard budget (including list previews).
+        if (o?.timeoutMs !== undefined || o?.signal?.aborted || !transientRead(error)) throw error;
+        return read();
+      });
     },
   };
 }

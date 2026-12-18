@@ -84,7 +84,7 @@ test('persistent pending stops at the wait budget and can resume',async t=>{
 
 test('network loss keeps checkpoint, expired server result removes it and retains previous route',async t=>{
  const {queue,open,calls}=setup(t);
- queue.push(accepted,()=>{throw Error('offline');},()=>response(404,{}));
+ queue.push(accepted,...Array(3).fill(()=>{throw Error('offline');}),()=>response(404,{}));
  const jobs=await open();
  const last={request:input,result};
  await jobs.select(last);
@@ -92,7 +92,7 @@ test('network loss keeps checkpoint, expired server result removes it and retain
  await assert.rejects((await open()).run(null,signal()),e=>e.status===404);
  assert.deepEqual((await open()).snapshot(),{calculation:last,pending:null});
  await assert.rejects((await open()).run(null,signal()),e=>e.status===404);
- assert.equal(calls.length,3);
+ assert.equal(calls.length,5);
 });
 
 test('a rejected POST does not start polling or create a fake job',async t=>{
@@ -215,4 +215,69 @@ test('abandoning the screen aborts polling but leaves a saved job for later',asy
  await assert.rejects(work,e=>e.kind==='cancelled');
  await (await open()).run(null,signal());
  assert.deepEqual(calls.map(c=>c.method),['POST','GET']);
+});
+
+test('a timed out poll resumes the same job without a second POST',async t=>{
+ const {open,queue,calls}=setup(t);
+ const {ApiError}=await import('../src/api/errors.ts');
+ queue.push(accepted,()=>{throw new ApiError('timeout','timeout')},success);
+ const jobs=await open();
+ assert.equal((await jobs.run(input,signal())).result.seed,73);
+ assert.deepEqual(calls.map(c=>c.method),['POST','GET','GET']);
+ assert.equal(calls[1].url,calls[2].url);
+ assert.ok(calls[2].at-calls[1].at>=1000);
+});
+
+test('network failures stop after two retries; manual resume keeps job',async t=>{
+ const {open,queue,calls}=setup(t);
+ queue.push(accepted,...Array(3).fill(()=>{throw Error('offline')}),success);
+ const jobs=await open();
+ await assert.rejects(jobs.run(input,signal()),e=>e.kind==='network');
+ assert.equal(calls.length,4);
+ assert.equal((await (await open()).run(null,signal())).result.seed,73);
+ assert.equal(calls.filter(c=>c.method==='POST').length,1);
+});
+
+test('lost acceptance response never retries POST',async t=>{
+ const {open,queue,calls}=setup(t);
+ queue.push(()=>{throw Error('offline')},accepted);
+ const jobs=await open();
+ await assert.rejects(jobs.run(input,signal()),e=>e.kind==='network');
+ assert.equal(calls.length,1);
+ assert.equal(jobs.snapshot().pending,null);
+});
+
+test('cancellation during timeout backoff prevents further GETs',async t=>{
+ const {queue,calls,open,advance}=setup(t);
+ const controller=new AbortController();
+ queue.push(accepted,()=>{throw Error('offline')},success);
+ const jobs=await open(undefined,async ms=>{
+   advance(ms);
+   if(calls.length===2)controller.abort();
+ });
+ await assert.rejects(jobs.run(input,controller.signal),e=>e.kind==='cancelled');
+ assert.equal(calls.length,2);
+ assert.equal((await open()).snapshot().pending.id,id);
+});
+
+test('acceptance gets a longer budget and near-expiry polling stays bounded',async()=>{
+ const now=Date.now();
+ let state={calculation:null,pending:null};
+ const service={
+  startJob:async(_,o)=>{assert.equal(o.timeoutMs,30000);return {id,retryAfterMs:0}},
+  pollJob:async(_,o)=>{assert.equal(o.timeoutMs,10000);return {pending:true,retryAfterMs:200000}}
+ };
+ const store={read:async()=>state,write:async s=>{state=s}};
+ const jobs=createRouteJobs(service,store);
+ await assert.rejects(jobs.run(input,signal()),e=>e.kind==='timeout');
+ state={...state,pending:{...state.pending,started:now-1795000,nextPoll:now}};
+ let polls=0;
+ const resumed=createRouteJobs({...service,pollJob:async(_,o)=>{
+   polls++;
+   assert.ok(o.timeoutMs>0 && o.timeoutMs<=5000);
+   return {pending:true,retryAfterMs:6000};
+ }},store);
+ await resumed.restore();
+ await assert.rejects(resumed.run(null,signal()),e=>e.kind==='timeout');
+ assert.equal(polls,1);
 });

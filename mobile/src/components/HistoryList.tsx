@@ -1,6 +1,7 @@
 import {SyncPanel} from './SyncPanel';
 import {album} from '../album/device';
 import {DeviceAlbum} from './DeviceAlbum';
+import { loadPreview } from '../places/catalogReads';
 import { useCallback, useState } from 'react';
 import { AppState, FlatList, View } from 'react-native';
 import { useFocusEffect, router } from 'expo-router';
@@ -20,7 +21,7 @@ import { Text } from './ui/ThemedText';
 import { useTheme } from './ui/theme';
 function HistoryCard({ item, owner, session, refresh }: { item: HistoryItem; owner: number; session: SessionController; refresh: () => void }) {
   const [manage, setManage] = useState(false);
-  const load = useCallback((signal: AbortSignal) => item.place_active ? api.getPlace(String(item.place_id), { signal }) : Promise.resolve(null), [item.place_id, item.place_active]);
+  const load = useCallback((signal: AbortSignal) => item.place_active ? loadPreview(() => api.getPlace(String(item.place_id), { signal, timeoutMs: 10000 }), signal) : Promise.resolve(null), [item.place_id, item.place_active]);
   const resource = useCachedResource(null,'place:'+item.place_id+(item.place_active?'':':inactive'),load);
   const fallback: Place = { id: item.place_id, name: item.place_name, slug: '', city: 'minsk', summary: !item.place_active ? 'Место больше недоступно в каталоге.' : resource.state.status === 'error' ? 'Не удалось получить сводку. Обновите данные места.' : 'Загружаем сводку места…', lat: 0, lon: 0, categories: [] };
   useFocusEffect(useCallback(() => {
