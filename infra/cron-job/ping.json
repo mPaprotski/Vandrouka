@@ -1,0 +1,19 @@
+{
+  "job": {
+    "title": "Vandrouka API ping",
+    "enabled": true,
+    "url": "https://vandrouka-api.onrender.com/ping",
+    "requestMethod": 0,
+    "saveResponses": false,
+    "redirectSuccess": false,
+    "schedule": {
+      "timezone": "UTC",
+      "expiresAt": 0,
+      "minutes": [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55],
+      "hours": [-1],
+      "mdays": [-1],
+      "months": [-1],
+      "wdays": [-1]
+    }
+  }
+}
