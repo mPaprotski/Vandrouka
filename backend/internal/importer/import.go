@@ -91,15 +91,31 @@ func Import(ctx context.Context, pool *pgxpool.Pool, city string, places []Place
 			return fmt.Errorf("%s: %w", p.Slug, err)
 		}
 	}
+	var cards map[string]minskCard
+	if city == "minsk" {
+		cards, err = minskCards(ctx, tx)
+		if err != nil {
+			return err
+		}
+	}
 	for _, p := range places {
-		if err := save(ctx, tx, cityID, p, categories); err != nil {
+		if err := save(ctx, tx, cityID, p, categories, cards); err != nil {
 			return fmt.Errorf("%s: %w", p.Slug, err)
 		}
 	}
 	return tx.Commit(ctx)
 }
 
-func save(ctx context.Context, tx pgx.Tx, cityID int64, p Place, categories map[string]int64) error {
+func save(ctx context.Context, tx pgx.Tx, cityID int64, p Place, categories map[string]int64, cards map[string]minskCard) error {
+	card, curated := cards[p.Slug]
+	sourceDate := p.VerifiedAt
+	if curated && sourceDate <= minskVerified {
+		var err error
+		p, err = card.apply(p)
+		if err != nil {
+			return err
+		}
+	}
 	var id int64
 	err := tx.QueryRow(ctx, `INSERT INTO places
  (city_id,slug,name,summary,lat,lon,importance,must_see,visit_minutes,hours_known,price_known,verified_at)
@@ -107,10 +123,29 @@ func save(ctx context.Context, tx pgx.Tx, cityID int64, p Place, categories map[
  ON CONFLICT (city_id,slug) DO UPDATE SET name=EXCLUDED.name,summary=EXCLUDED.summary,
  lat=EXCLUDED.lat,lon=EXCLUDED.lon,importance=EXCLUDED.importance,must_see=EXCLUDED.must_see,
  visit_minutes=EXCLUDED.visit_minutes,hours_known=EXCLUDED.hours_known,price_known=EXCLUDED.price_known,
- verified_at=EXCLUDED.verified_at,is_active=true,updated_at=NOW() RETURNING id`,
-		cityID, p.Slug, p.Name, p.Summary, p.Lat, p.Lon, p.Importance, p.MustSee, p.VisitMinutes, p.HoursKnown, p.PriceKnown, p.VerifiedAt).Scan(&id)
+ verified_at=EXCLUDED.verified_at,is_active=true,updated_at=NOW()
+ WHERE NOT $13 OR places.verified_at < EXCLUDED.verified_at
+    -- Schema 30 has no editorial column. JSON lookup also works before the upgrade.
+    OR (places.verified_at = EXCLUDED.verified_at AND ($14 OR to_jsonb(places)->>'editorial' IS NULL))
+ RETURNING id`,
+		cityID, p.Slug, p.Name, p.Summary, p.Lat, p.Lon, p.Importance, p.MustSee, p.VisitMinutes, p.HoursKnown, p.PriceKnown, p.VerifiedAt, curated, sourceDate > minskVerified).Scan(&id)
+	if err == pgx.ErrNoRows {
+		// Older YAML must not replace a reviewed card or any of its child rows.
+		return nil
+	}
 	if err != nil {
 		return err
+	}
+	if curated {
+		details, err := card.editorialFor(p)
+		if err != nil {
+			return err
+		}
+		if _, err = tx.Exec(ctx, `UPDATE places SET editorial=CASE
+    WHEN $3 AND editorial->>'story' IS NOT NULL THEN jsonb_set($2::jsonb,'{story}',editorial->'story')
+    ELSE $2::jsonb END WHERE id=$1`, id, details, sourceDate > minskVerified); err != nil {
+			return err
+		}
 	}
 	for _, table := range []string{"place_categories", "opening_hours", "opening_exceptions", "ticket_prices", "place_links"} {
 		if _, err := tx.Exec(ctx, "DELETE FROM "+table+" WHERE place_id=$1", id); err != nil {

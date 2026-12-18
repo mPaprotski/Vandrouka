@@ -80,8 +80,14 @@ func TestCatalogIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(card.OpeningHours) != 6 || len(card.Prices) != 1 || card.Prices[0].Amount != 15 || len(card.Links) != 3 {
+	if len(card.OpeningHours) != 6 || len(card.Prices) != 1 || card.Prices[0].Amount != 15 {
 		t.Fatalf("related card data missing: %+v", card)
+	}
+	// Migration 31 replaces both legacy official links with the reviewed website.
+	if card.Editorial == nil || card.Editorial.Story == "" || card.Editorial.Website != "https://artmuseum.by/" ||
+		len(card.Links) != 2 || card.Links[0].Kind != "encyclopedia" ||
+		card.Links[1].Kind != "official" || card.Links[1].URL != card.Editorial.Website {
+		t.Fatalf("unexpected museum editorial or links: %+v", card.Links)
 	}
 	// An inactive place must disappear from both discovery and direct lookup.
 	if _, err := pool.Exec(ctx, "UPDATE places SET is_active=false WHERE id=$1", id); err != nil {
