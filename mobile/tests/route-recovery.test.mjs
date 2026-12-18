@@ -1,0 +1,218 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {createApiClient} from '../src/api/client.ts';
+import {createRouteJobs,routeStorage} from '../src/walks/routeJobs.ts';
+import {schema,scopeKey} from '../src/storage/schema.ts';
+
+const origin='https://api.test';
+const id='a'.repeat(48);
+const input={city:'minsk',start:{lat:53.9,lon:27.56},start_at:'2026-12-18T11:00:00Z',
+ budget_minutes:90,pace:'normal',categories:[],include_geometry:true};
+const result={seed:73,timezone:'Europe/Minsk',variants:[]};
+const signal=()=>new AbortController().signal;
+const response=(status,body,after)=>Response.json(body,{status,headers:after?{'Retry-After':String(after)}:{}});
+const accepted=()=>response(202,{job_id:id});
+const success=()=>response(200,result);
+
+function setup(t){
+ const db=new DatabaseSync(':memory:');
+ t.after(()=>db.close());
+ db.exec(schema);
+ let now=10000000;
+ const advance=ms=>{now+=ms;};
+ t.mock.method(Date,'now',()=>now);
+ const calls=[],queue=[];
+ const service=createApiClient({baseUrl:origin,fetcher:async(url,options)=>{
+   calls.push({url,method:options.method??'GET',at:now});
+   return queue.shift()();
+ }}).walks;
+ function storage(api=origin,account=1){
+   return routeStorage(account,async(owner,key)=>{
+     const row=db.prepare('SELECT data FROM snapshots WHERE scope=? AND name=?').get(scopeKey(api,owner),key);
+     return row && JSON.parse(row.data);
+   },async(owner,key,value)=>{
+     db.prepare('INSERT OR REPLACE INTO snapshots VALUES(?,?,?,?)').run(scopeKey(api,owner),key,JSON.stringify(value),now);
+   });
+ }
+ async function open(store=storage(),sleep=async ms=>advance(ms)){
+   const jobs=createRouteJobs(service,store,sleep??undefined);
+   await jobs.restore();
+   return jobs;
+ }
+ return {advance,open,storage,queue,calls,db};
+}
+
+test('restart after 202 reuses original request and job without another POST',async t=>{
+ const {queue,calls,open,storage,advance}=setup(t);
+ queue.push(accepted,success);
+ const first=await open(storage(),async()=>{throw Error('process stopped');});
+ await assert.rejects(first.run(input,signal()),/process stopped/);
+ advance(6*60000); // Five minutes after submission does not imply expiry.
+ const next=await open();
+ assert.equal(next.snapshot().pending.id,id);
+ const value=await next.run(null,signal());
+ assert.deepEqual(value,{request:{...input,seed:73},result});
+ assert.deepEqual(calls.map(c=>c.method),['POST','GET']);
+ assert.equal(calls[1].url,origin+'/v1/routes/jobs/'+id);
+ assert.deepEqual((await open()).snapshot(),{calculation:value,pending:null});
+});
+
+test('202 and 429 honor Retry-After including across an interrupted wait',async t=>{
+ const {queue,calls,open,storage,advance}=setup(t);
+ queue.push(()=>response(202,{job_id:id},2),()=>response(202,{pending:true},7),()=>response(429,{},60),success);
+ const first=await open(storage(),async ms=>{
+   if(ms===60000)throw Error('background');
+   advance(ms);
+ });
+ await assert.rejects(first.run(input,signal()),/background/);
+ advance(4000);
+ await (await open()).run(null,signal());
+ assert.deepEqual(calls.map(c=>c.at-calls[0].at),[0,2000,9000,69000]);
+});
+
+test('persistent pending stops at the wait budget and can resume',async t=>{
+ const {queue,calls,open,advance}=setup(t);
+ queue.push(accepted,...Array.from({length:18},()=>()=>response(202,{pending:true})),success);
+ const jobs=await open();
+ await assert.rejects(jobs.run(input,signal()),e=>e.kind==='timeout');
+ assert.equal(calls.length,19);
+ advance(10000);
+ await jobs.run(null,signal());
+ assert.equal(calls.filter(c=>c.method==='POST').length,1);
+});
+
+test('network loss keeps checkpoint, expired server result removes it and retains previous route',async t=>{
+ const {queue,open,calls}=setup(t);
+ queue.push(accepted,()=>{throw Error('offline');},()=>response(404,{}));
+ const jobs=await open();
+ const last={request:input,result};
+ await jobs.select(last);
+ await assert.rejects(jobs.run(input,signal()),e=>e.kind==='network');
+ await assert.rejects((await open()).run(null,signal()),e=>e.status===404);
+ assert.deepEqual((await open()).snapshot(),{calculation:last,pending:null});
+ await assert.rejects((await open()).run(null,signal()),e=>e.status===404);
+ assert.equal(calls.length,3);
+});
+
+test('a rejected POST does not start polling or create a fake job',async t=>{
+ const {queue,open,calls}=setup(t);
+ queue.push(()=>response(429,{},30));
+ const jobs=await open();
+ await assert.rejects(jobs.run(input,signal()),e=>e.retryAfterMs===30000);
+ assert.equal((await open()).snapshot().pending,null);
+ assert.equal(calls.length,1);
+});
+
+test('owner and origin isolation, guest restart and expiry of abandoned jobs',async t=>{
+ const {queue,open,storage,advance}=setup(t);
+ queue.push(accepted,accepted);
+ const stop=async()=>{throw Error('stop');};
+ for(const owner of [1,null]){
+   await assert.rejects((await open(storage(origin,owner),stop)).run(input,signal()),/stop/);
+   assert.equal((await open(storage(origin,owner))).snapshot().pending.id,id);
+ }
+ for(const store of [storage(origin,2),storage('https://other.test')]){
+   assert.equal((await open(store)).snapshot().pending,null);
+ }
+ advance(1800000);
+ assert.equal((await open()).snapshot().pending,null);
+ assert.equal((await storage().read()).pending,null);
+});
+
+test('explicit cancel interrupts a real timer and prevents recovery',async t=>{
+ const {open,queue,calls}=setup(t);
+ queue.push(accepted);
+ const controller=new AbortController();
+ const jobs=await open(undefined,null);
+ const started=new Promise(resolve=>jobs.subscribe(()=>{if(jobs.snapshot().pending)resolve();}));
+ const work=jobs.run(input,controller.signal);
+ await started;
+ await new Promise(resolve=>setImmediate(resolve));
+ controller.abort();
+ await jobs.discard();
+ await assert.rejects(work,e=>e.kind==='cancelled');
+ assert.equal((await open()).snapshot().pending,null);
+ assert.equal(calls.length,1);
+});
+
+test('a late response cannot overwrite a newer calculation',async t=>{
+ const {open,queue}=setup(t);
+ const jobs=await open();
+ const started=Promise.withResolvers(), late=Promise.withResolvers();
+ queue.push(accepted,()=>{started.resolve();return late.promise;},()=>response(202,{job_id:'b'.repeat(48)}),success);
+ const old=jobs.run(input,signal());
+ await started.promise;
+ const latest=await jobs.run({...input,budget_minutes:45},signal());
+ late.resolve(response(200,{...result,seed:9}));
+ await assert.rejects(old,e=>e.kind==='cancelled');
+ assert.deepEqual((await open()).snapshot().calculation,latest);
+});
+
+test('legacy snapshot remains readable, invalid saved job never reaches the API',async t=>{
+ const {open,db,storage,calls}=setup(t);
+ const last={request:input,result};
+ db.prepare('INSERT INTO snapshots VALUES(?,?,?,?)').run(scopeKey(origin,1),'calculation',JSON.stringify(last),Date.now());
+ assert.deepEqual((await open()).snapshot().calculation,last);
+ await storage().write({calculation:last,pending:{id:'../invalid',request:input,started:Date.now(),nextPoll:Date.now()}});
+ const jobs=await open();
+ assert.deepEqual(jobs.snapshot(),{calculation:last,pending:null});
+ assert.equal(calls.length,0);
+});
+
+test('a long cooldown survives the wait limit and repeated resume taps',async t=>{
+ const {open,queue,advance,calls}=setup(t);
+ queue.push(accepted,()=>response(429,{},300),success);
+ const jobs=await open();
+ await assert.rejects(jobs.run(input,signal()),e=>e.kind==='timeout');
+ const next=await open();
+ await assert.rejects(next.run(null,signal()),e=>e.kind==='timeout');
+ assert.equal(calls.length,2);
+ advance(300000);
+ await next.run(null,signal());
+ assert.equal(calls.length,3);
+ assert.equal(calls[2].at-calls[1].at,300000);
+});
+
+test('an unavailable server and a refused replacement preserve the previous job',async t=>{
+ const {open,queue,calls}=setup(t);
+ queue.push(accepted,()=>response(503,{}),()=>response(429,{},10),success);
+ const jobs=await open();
+ await assert.rejects(jobs.run(input,signal()),e=>e.status===503);
+ await assert.rejects(jobs.run({...input,budget_minutes:45},signal()),e=>e.status===429);
+ const next=await open();
+ assert.equal((await next.run(null,signal())).request.budget_minutes,90);
+ assert.equal(calls[3].url,origin+'/v1/routes/jobs/'+id);
+});
+
+test('failed local commit leaves the job recoverable and does not navigate',async t=>{
+ const {open,queue,storage,calls}=setup(t);
+ const real=storage();
+ const jobs=await open({...real,async write(value){
+   if(value.calculation)throw Error('no space');
+   await real.write(value);
+ }});
+ queue.push(accepted,success,success);
+ let navigated=false;
+ await assert.rejects(jobs.run(input,signal(),()=>{navigated=true;}),/сохранить/);
+ assert.equal(navigated,false);
+ const next=await open();
+ await next.run(null,signal(),()=>{navigated=true;});
+ assert.equal(navigated,true);
+ assert.deepEqual(calls.map(c=>c.method),['POST','GET','GET']);
+});
+
+test('abandoning the screen aborts polling but leaves a saved job for later',async t=>{
+ const {open,queue,calls}=setup(t);
+ queue.push(accepted,success);
+ const jobs=await open(undefined,null);
+ const controller=new AbortController();
+ const started=new Promise(resolve=>jobs.subscribe(()=>{if(jobs.snapshot().pending)resolve();}));
+ const work=jobs.run(input,controller.signal);
+ await started;
+ await new Promise(resolve=>setImmediate(resolve));
+ controller.abort();
+ await assert.rejects(work,e=>e.kind==='cancelled');
+ await (await open()).run(null,signal());
+ assert.deepEqual(calls.map(c=>c.method),['POST','GET']);
+});

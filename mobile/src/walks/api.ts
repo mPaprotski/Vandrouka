@@ -16,34 +16,25 @@ function expectedWalk(id: string) {
 }
 
 export function createWalkApi(request: ApiRequest) {
-  const jobState = (value: unknown): { job_id: string } | { pending: true } | ReturnType<typeof decodeWalkResult> => {
-    if (value && typeof value === 'object') {
-      if ('job_id' in value && typeof value.job_id === 'string' && /^[a-f0-9]{48}$/.test(value.job_id)) return { job_id: value.job_id };
-      if ('pending' in value && value.pending === true) return { pending: true };
-    }
-    return decodeWalkResult(value);
-  };
-  async function generate(input: WalkInput, options: RequestOptions = {}) {
-    const started = await request('/v1/routes/jobs', jobState, options, { method: 'POST', body: input });
-    if (!('job_id' in started)) throw new ApiError('invalid_response', 'Сервер не создал расчёт.');
-    for (;;) {
-      await new Promise<void>((resolve, reject) => {
-        const signal = options.signal;
-        const abort = () => { clearTimeout(timer); signal?.removeEventListener('abort', abort); reject(new ApiError('cancelled', 'Расчёт отменён.')); };
-        const timer = setTimeout(() => { signal?.removeEventListener('abort', abort); resolve(); }, 10000);
-        signal?.addEventListener('abort', abort, { once: true });
-        if (signal?.aborted) abort();
-      });
-      try {
-        const result = await request(`/v1/routes/jobs/${started.job_id}`, jobState, options);
-        if ('pending' in result) continue;
-        if ('job_id' in result) throw new ApiError('invalid_response', 'Некорректный результат расчёта.');
-        return result;
-      } catch (error) {
-        if (error instanceof ApiError && error.status === 429) continue;
-        throw error;
+  function startJob(input: WalkInput, options: RequestOptions) {
+    return request('/v1/routes/jobs', (value, status, retryAfterMs) => {
+      if (status !== 202 || !value || typeof value !== 'object' || !('job_id' in value) ||
+          typeof value.job_id !== 'string' || !/^[a-f0-9]{48}$/.test(value.job_id)) {
+        throw new ApiError('invalid_response', 'Сервер не создал расчёт.');
       }
-    }
+      return {id: value.job_id, retryAfterMs};
+    }, options, {method: 'POST', body: input});
+  }
+
+  function pollJob(id: string, options: RequestOptions) {
+    if (!/^[a-f0-9]{48}$/.test(id)) throw new ApiError('invalid_request','Некорректный номер расчёта.');
+    return request(`/v1/routes/jobs/${id}`, (value, status, retryAfterMs) => {
+      if (status === 202 && value && typeof value === 'object' && 'pending' in value && value.pending === true) {
+        return {pending: true as const, retryAfterMs};
+      }
+      if (status !== 200) throw new ApiError('invalid_response','Не удалось прочитать состояние расчёта.');
+      return decodeWalkResult(value);
+    }, options);
   }
 
   return {
@@ -73,7 +64,7 @@ export function createWalkApi(request: ApiRequest) {
     list: (accessToken: string, cursor?: string, options: RequestOptions = {}) => request(`/v1/me/walks${cursor ? '?cursor=' + encodeURIComponent(cursor) : ''}`, decodeDiaryPage, options, { accessToken }),
     action: (id: string, action: { id: string; kind: 'pause' | 'resume' | 'finish'; observed_at: string; revision: number }, accessToken: string, options: RequestOptions = {}) => request(`/v1/me/walks/${encodeURIComponent(id)}/actions`, expectedWalk(id), options, { method: 'POST', accessToken, body: action }),
     attachVisit: (id: string, visitId: number, accessToken: string) => request(`/v1/me/walks/${encodeURIComponent(id)}/visits`, expectedWalk(id), {}, { method: 'POST', accessToken, body: { visit_id: visitId } }),
-    generate,
+    startJob, pollJob,
     recalculate: (input: { request: WalkInput; base_place_ids: number[]; change: { type: 'add' | 'remove'; place_id: number } }, options: RequestOptions = {}) => request('/v1/routes/recalculate', decodeRecalculatedWalk, { timeoutMs: 190000, ...options }, { method: 'POST', body: input }),
   };
 }

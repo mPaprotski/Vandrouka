@@ -17,6 +17,16 @@ export function walkNeedsSync(walk: SavedWalk | null): boolean {
 }
 export type WalkFiles = { read(slot: number): Promise<string | null>; write(slot: number, data: string): Promise<void> };
 
+export function validateWalkInput(req: WalkInput) {
+  if (!req || typeof req.city !== 'string' || !req.start || !Number.isFinite(req.start.lat) || Math.abs(req.start.lat) > 90 ||
+    !Number.isFinite(req.start.lon) || Math.abs(req.start.lon) > 180 || !Number.isFinite(Date.parse(req.start_at)) ||
+    !Number.isSafeInteger(req.budget_minutes) || req.budget_minutes < 1 || req.budget_minutes>1440 || !Array.isArray(req.categories) ||
+    req.categories.some(c=>typeof c!=='string') || !['slow','normal','fast'].includes(req.pace) ||
+    (req.travel_mode!==undefined && !['walking','cycling'].includes(req.travel_mode)) ||
+    (req.max_stops!==undefined && (!Number.isSafeInteger(req.max_stops)||req.max_stops<1||req.max_stops>100)) ||
+    (req.max_distance_m!==undefined && (!Number.isFinite(req.max_distance_m)||req.max_distance_m<=0||req.max_distance_m>1000000))) throw Error('Повреждены параметры прогулки.');
+}
+
 export function decodeSavedWalk(raw: string, origin: string, owner: number): SavedWalk {
   const value = JSON.parse(raw) as SavedWalk;
   if (value?.version !== 1 || value.origin !== origin || value.owner !== owner ||
@@ -50,13 +60,7 @@ export function decodeSavedWalk(raw: string, origin: string, owner: number): Sav
       finishedAt: original.finishedAt, visits: original.visits };
   }
   const req = value.request;
-  if (!req || typeof req.city !== 'string' || !req.start || !Number.isFinite(req.start.lat) || Math.abs(req.start.lat) > 90 ||
-    !Number.isFinite(req.start.lon) || Math.abs(req.start.lon) > 180 || !Number.isFinite(Date.parse(req.start_at)) ||
-    !Number.isSafeInteger(req.budget_minutes) || req.budget_minutes < 1 || req.budget_minutes>1440 || !Array.isArray(req.categories) ||
-    req.categories.some(c=>typeof c!=='string') || !['slow','normal','fast'].includes(req.pace) ||
-    (req.travel_mode!==undefined && !['walking','cycling'].includes(req.travel_mode)) ||
-    (req.max_stops!==undefined && (!Number.isSafeInteger(req.max_stops)||req.max_stops<1||req.max_stops>100)) ||
-    (req.max_distance_m!==undefined && (!Number.isFinite(req.max_distance_m)||req.max_distance_m<=0||req.max_distance_m>1000000))) throw Error('Повреждены параметры прогулки.');
+  validateWalkInput(req);
   const decoded = decodeWalkResult({ seed: req.seed ?? 42, timezone: value.timezone, variants: [value.variant] });
   if (!value.visits || typeof value.visits !== 'object' || Array.isArray(value.visits) ||
     Object.entries(value.visits).some(([id, visit]) => !decoded.variants[0].stops.some(s => String(s.place_id) === id) || !Number.isSafeInteger(visit) || visit < 1)) throw Error('Повреждён прогресс прогулки.');

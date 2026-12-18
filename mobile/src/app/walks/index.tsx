@@ -15,7 +15,7 @@ import type {WalkInput} from '../../walks/api';
 export default function WalkPlanner(){
 const styles = useStyles();
 
- const {draft,setDraft,calculation,setCalculation}=useWalkPlanner();
+ const {draft,setDraft,calculation,pendingRoute,jobs}=useWalkPlanner();
  const {minutes,budget,pace,categories,useGPS,distance,stops,mode,startMode,date,time}=draft;
  const setMinutes=(minutes:string)=>setDraft({...draft,minutes});
  const setBudget=(budget:string)=>setDraft({...draft,budget});
@@ -27,30 +27,49 @@ const styles = useStyles();
  const [busy,setBusy]=useState(false);
  const pending=useRef<AbortController|null>(null);
  useEffect(()=>()=>pending.current?.abort(),[]);
- async function generate(){
-  if(pending.current)return;
+ function discard(){
+  pending.current?.abort();
+  pending.current=null;
+  setBusy(false);
+  setMessage('Расчёт отменён.');
+  void jobs.discard().catch(()=>setMessage('Не удалось удалить сохранённый расчёт.'));
+ }
+ async function buildInput(signal:AbortSignal):Promise<WalkInput>{
   const duration=Number(minutes),cost=Number(budget.replace(',','.'));
   const meters=Number(distance.replace(',','.'))*1000,stopCount=Number(stops);
-  if((distance!==''&&(!/^\d+([.,]\d{1,3})?$/.test(distance)||meters<=0||meters>1000000)) || (stops!==''&&(!/^\d+$/.test(stops)||stopCount<1||stopCount>100))){setMessage('Проверьте дистанцию (до 1000 км) и число мест (от 1 до 100).');return;}
-  if(!/^\d+$/.test(minutes)||duration<1||duration>1440|| (budget!==''&&(!/^\d+([.,]\d{1,2})?$/.test(budget)||!Number.isSafeInteger(Math.round(cost*100))))){setMessage('Проверьте длительность (1–1440 минут) и сумму билетов.');return;}
-  if(useGPS&&location.state.status!=='success'){setMessage('Получите местоположение или выберите центр Минска.');return;}
-  const abort=new AbortController();pending.current=abort;setBusy(true);setMessage('Подбираем места и рассчитываем путь…');
+  if((distance!==''&&(!/^\d+([.,]\d{1,3})?$/.test(distance)||meters<=0||meters>1000000)) || (stops!==''&&(!/^\d+$/.test(stops)||stopCount<1||stopCount>100))){throw Error('Проверьте дистанцию (до 1000 км) и число мест (от 1 до 100).');}
+  if(!/^\d+$/.test(minutes)||duration<1||duration>1440|| (budget!==''&&(!/^\d+([.,]\d{1,2})?$/.test(budget)||!Number.isSafeInteger(Math.round(cost*100))))){throw Error('Проверьте длительность (1–1440 минут) и сумму билетов.');}
+  if(useGPS&&location.state.status!=='success'){throw Error('Получите местоположение или выберите центр Минска.');}
+  const cities=await api.listCities({signal});
+  const city=cities.find(c=>c.slug==='minsk');if(!city)throw Error('Минск отсутствует в каталоге.');
+  const startAt=resolveWalkStart(draft,city.timezone);
+  const start=useGPS&&location.state.status==='success'?{lat:location.state.fix.latitude,lon:location.state.fix.longitude}:{lat:city.center_lat,lon:city.center_lon};
+  const request:WalkInput={city:'minsk',start,start_at:startAt,budget_minutes:duration,pace,categories,include_geometry:true,travel_mode:mode,...(distance===''?{}:{max_distance_m:meters}),...(stops===''?{}:{max_stops:stopCount}),...(budget===''?{}:{ticket_budget_minor:Math.round(cost*100)})};
+  return request;
+ }
+ async function generate(resume=false){
+  if(pending.current)return;
+  const abort=new AbortController();pending.current=abort;setBusy(true);setMessage(resume?'Получаем сохранённый расчёт…':'Подбираем места и рассчитываем путь…');
   try{
-   const cities=await api.listCities({signal:abort.signal});
-   const city=cities.find(c=>c.slug==='minsk');if(!city)throw Error('Минск отсутствует в каталоге.');
-   const startAt=resolveWalkStart(draft,city.timezone);
-   const start=useGPS&&location.state.status==='success'?{lat:location.state.fix.latitude,lon:location.state.fix.longitude}:{lat:city.center_lat,lon:city.center_lon};
-   const request:WalkInput={city:'minsk',start,start_at:startAt,budget_minutes:duration,pace,categories,include_geometry:true,travel_mode:mode,...(distance===''?{}:{max_distance_m:meters}),...(stops===''?{}:{max_stops:stopCount}),...(budget===''?{}:{ticket_budget_minor:Math.round(cost*100)})};
-   const data=await api.walks.generate(request,{signal:abort.signal});
+   const input=resume?null:await buildInput(abort.signal);
+   const {result:data}=await jobs.run(input,abort.signal);
    if(!abort.signal.aborted){
-    setCalculation({request:{...request,seed:data.seed},result:data});setMessage('');
+    setMessage('');
     if(data.variants.length===1)router.push({pathname:'/walks/preview',params:{variantId:data.variants[0].variant_id}});
     else router.push('/walks/variants');
    }
   }catch(error){if(!abort.signal.aborted)setMessage(error instanceof Error?error.message:'Не удалось построить маршрут.');}
   finally{if(pending.current===abort){pending.current=null;setBusy(false);}}
  }
- return <SectionScreen title="Спланировать прогулку" description="Прогулка по Минску." footer={<AppButton title="Построить маршруты" disabled={busy} onPress={()=>void generate()}/>}>
+ return <SectionScreen title="Спланировать прогулку" description="Прогулка по Минску." footer={<AppButton title={pendingRoute&&!busy?"Построить новый маршрут":"Построить маршруты"} disabled={busy} onPress={()=>void generate()}/>}>
+  {pendingRoute&&!busy&&<>
+   <Text>Незавершённый расчёт прогулки на {pendingRoute.request.budget_minutes} мин. Используем исходные параметры. Новый расчёт заменит этот.</Text>
+   <Text>Начали в {new Date(pendingRoute.started).toLocaleTimeString('ru-RU')}. Проверим результат не раньше {new Date(pendingRoute.nextPoll).toLocaleTimeString('ru-RU')}.</Text>
+   <AppButton title="Продолжить расчёт" onPress={()=>void generate(true)}/>
+   <AppButton title="Отменить сохранённый расчёт" variant="secondary" onPress={discard}/>
+  </>}
+  {busy&&<AppButton title="Отменить" onPress={discard}/>}
+  <Text accessibilityLiveRegion="polite">{message}</Text>
   <Text style={styles.label}>Когда начнём?</Text>
   <ChoiceGroup label="Когда начнём?" value={startMode} disabled={busy}
     options={[['now','Сейчас'], ['scheduled','Дата и время']] as const}
@@ -98,8 +117,6 @@ const styles = useStyles();
     onSelect={id => setCategories(categories.includes(id) ? categories.filter(x => x !== id) : [...categories, id])} />
   <Text>Бюджет билетов в BYN, пустое поле — без лимита</Text><TextInput accessibilityLabel="Бюджет билетов" value={budget} onChangeText={setBudget} keyboardType="decimal-pad" editable={!busy}/>
 
-  {busy&&<AppButton title="Отменить" onPress={()=>{pending.current?.abort();pending.current=null;setBusy(false);setMessage('Расчёт отменён.');}}/>}
-  <Text accessibilityLiveRegion="polite">{message}</Text>
   <AppButton title="Сохранённые маршруты и история" variant="secondary" onPress={()=>router.push('/walks/history')}/>
   {calculation&&<AppButton title="Вернуться к последнему расчёту" variant="secondary" disabled={busy} onPress={()=>router.push('/walks/variants')}/>}
  </SectionScreen>;
