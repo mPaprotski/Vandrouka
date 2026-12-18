@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/yourname/vandrouka/backend/internal/places"
@@ -109,10 +110,14 @@ func (s *Catalog) ListPlaces(ctx context.Context, city, category, query string) 
 	if err := s.cityExists(ctx, city); err != nil {
 		return nil, err
 	}
+	// PostgreSQL lower() under LC_CTYPE=C only folds ASCII. Normalize Russian
+	// and Belarusian letters explicitly before the literal substring comparison.
+	const upper = "АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯІЎ"
 	rows, err := s.pool.Query(ctx, placeSelect+`WHERE c.slug=$1 AND p.is_active
  AND ($2='' OR EXISTS(SELECT 1 FROM place_categories pc JOIN categories cat ON cat.id=pc.category_id WHERE pc.place_id=p.id AND cat.slug=$2))
- AND ($3='' OR strpos(lower(p.name),lower($3))>0 OR strpos(lower(COALESCE(p.summary,'')),lower($3))>0)
- ORDER BY p.importance DESC,p.slug`, city, category, query)
+ AND ($3='' OR strpos(lower(translate(p.name,$4,$5)),lower(translate($3,$4,$5)))>0
+            OR strpos(lower(translate(p.summary,$4,$5)),lower(translate($3,$4,$5)))>0)
+ ORDER BY p.importance DESC,p.slug`, city, category, query, upper, strings.ToLower(upper))
 	if err != nil {
 		return nil, err
 	}
