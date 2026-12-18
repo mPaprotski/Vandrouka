@@ -113,3 +113,71 @@ test('curated content survives decoding; unsafe cover paths and sources fail clo
     { ...curated, field_verified: 'yes' },
   ]) await assert.rejects(client(async () => json({ ...input, content: changed })).getPlace('7'), kind('invalid_response'));
 });
+
+test('a stalled place GET is aborted and retried once with a fresh signal',async()=>{
+ const signals=[];
+ const api=createApiClient({baseUrl:origin,timeoutMs:20,fetcher:async(_,init)=>{
+   signals.push(init.signal);
+   return signals.length===1?new Promise(()=>{}):json(detail);
+ }});
+ assert.deepEqual(await api.getPlace('7'),detail);
+ assert.equal(signals.length,2);
+ assert.equal(signals[0].aborted,true);
+ assert.notEqual(signals[0],signals[1]);
+});
+
+test('no retry on rate limit, invalid data, explicit timeout or navigation away',async()=>{
+ for(const mode of ['429','invalid','timeout','cancelled']){
+  let calls=0;
+  const controller=new AbortController();
+  const api=client(async()=>{
+   calls++;
+   if(mode==='429')return json({},429,{'Retry-After':'30'});
+   if(mode==='invalid')return json({});
+   if(mode==='cancelled')controller.abort();
+   return new Promise(()=>{});
+  });
+  await assert.rejects(api.getPlace('7',{signal:controller.signal,...(mode==='timeout'?{timeoutMs:10}:{})}),
+   kind(({429:'http',invalid:'invalid_response'})[mode]??mode));
+  assert.equal(calls,1);
+ }
+});
+
+test('Minsk details need no extra request and planner survives failed city lookup',async()=>{
+ const {placeCity,plannerCity}=await import('../src/places/catalogReads.ts');
+ const signal=new AbortController().signal;
+ let calls=0;
+ const stalled=async()=>{calls++;throw new ApiError('timeout','slow')};
+ assert.equal((await placeCity('minsk',stalled,signal)).timezone,'Europe/Minsk');
+ assert.equal(calls,0);
+ assert.equal(await placeCity('other',stalled,signal),undefined);
+ assert.deepEqual(await plannerCity(stalled,signal),{center_lat:53.9045,center_lon:27.5615,timezone:'Europe/Minsk'});
+ await assert.rejects(plannerCity(async()=>[],signal),/Минск отсутствует/);
+ await assert.rejects(plannerCity(async()=>{throw new ApiError('http','busy',{status:429})},signal),kind('http'));
+ await assert.rejects(plannerCity(stalled,AbortSignal.abort()),kind('timeout'));
+ const city={slug:'minsk',center_lat:53,center_lon:27,timezone:'Europe/Minsk'};
+ assert.equal(await plannerCity(async()=>[city],signal),city);
+});
+
+test('list previews bound concurrency, skip cancelled rows and release slots after failures',async()=>{
+ const {previewQueue}=await import('../src/places/catalogReads.ts');
+ const enqueue=previewQueue(),stop=new AbortController(),block=Promise.withResolvers();
+ let active=0,peak=0;
+ const work=async i=>{
+  peak=Math.max(peak,++active);
+  await block.promise;
+  active--;
+  if(i===0)throw Error('failed');
+  return i;
+ };
+ const tasks=Array.from({length:20},(_,i)=>enqueue(()=>work(i)));
+ const skipped=enqueue(()=>assert.fail('started an offscreen request'),stop.signal);
+ stop.abort();
+ await assert.rejects(skipped,kind('cancelled'));
+ assert.equal(active,2);
+ block.resolve();
+ const results=await Promise.allSettled(tasks);
+ assert.equal(peak,2);
+ assert.equal(results.filter(x=>x.status==='fulfilled').length,19);
+ assert.equal(results.at(-1).value,19);
+});

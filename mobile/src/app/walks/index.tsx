@@ -2,6 +2,7 @@ import { ChoiceGroup } from '../../components/ui/ChoiceGroup';
 import { Text, TextInput } from '../../components/ui/ThemedText';
 import {useEffect,useRef,useState} from 'react';
 import { StyleSheet } from 'react-native';
+import { plannerCity } from '../../places/catalogReads';
 import {api} from '../../api/client';
 import {SectionScreen} from '../../components/SectionScreen';
 import {AppButton} from '../../components/ui/AppButton';
@@ -40,8 +41,7 @@ const styles = useStyles();
   if((distance!==''&&(!/^\d+([.,]\d{1,3})?$/.test(distance)||meters<=0||meters>1000000)) || (stops!==''&&(!/^\d+$/.test(stops)||stopCount<1||stopCount>100))){throw Error('Проверьте дистанцию (до 1000 км) и число мест (от 1 до 100).');}
   if(!/^\d+$/.test(minutes)||duration<1||duration>1440|| (budget!==''&&(!/^\d+([.,]\d{1,2})?$/.test(budget)||!Number.isSafeInteger(Math.round(cost*100))))){throw Error('Проверьте длительность (1–1440 минут) и сумму билетов.');}
   if(useGPS&&location.state.status!=='success'){throw Error('Получите местоположение или выберите центр Минска.');}
-  const cities=await api.listCities({signal});
-  const city=cities.find(c=>c.slug==='minsk');if(!city)throw Error('Минск отсутствует в каталоге.');
+  const city=await plannerCity(api.listCities,signal);
   const startAt=resolveWalkStart(draft,city.timezone);
   const start=useGPS&&location.state.status==='success'?{lat:location.state.fix.latitude,lon:location.state.fix.longitude}:{lat:city.center_lat,lon:city.center_lon};
   const request:WalkInput={city:'minsk',start,start_at:startAt,budget_minutes:duration,pace,categories,include_geometry:true,travel_mode:mode,...(distance===''?{}:{max_distance_m:meters}),...(stops===''?{}:{max_stops:stopCount}),...(budget===''?{}:{ticket_budget_minor:Math.round(cost*100)})};

@@ -6,7 +6,7 @@ import { navigationUrls, placeSources, ticketLines, weeklyHours } from '../place
 import { AppButton } from './ui/AppButton';
 import { useTheme } from './ui/theme';
 
-export function PlaceInformation({ place, city }: { place: PlaceDetails; city?: City }) {
+export function PlaceInformation({ place, city }: { place: PlaceDetails; city?: Pick<City, 'timezone'> }) {
 const styles = useStyles();
 
   const [opening, setOpening] = useState(false);
