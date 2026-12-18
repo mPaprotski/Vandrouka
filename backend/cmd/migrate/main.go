@@ -67,7 +67,7 @@ func offlineRelease(ctx context.Context, db *sql.DB) error {
 	if err = lock.QueryRowContext(ctx, "SELECT version_id FROM goose_db_version ORDER BY id DESC LIMIT 1").Scan(&version); err != nil {
 		return err
 	}
-	if version < 26 || version > 31 {
+	if version < 26 || version > 32 {
 		return fmt.Errorf("unexpected database version %d for offline release", version)
 	}
 	// Production and the quest branch share versions 1-25 and have different
@@ -81,15 +81,15 @@ func offlineRelease(ctx context.Context, db *sql.DB) error {
 	if !known {
 		return fmt.Errorf("unrecognized schema at migration 26")
 	}
-	if err = goose.UpToContext(ctx, db, "migrations", 31); err != nil {
+	if err = goose.UpToContext(ctx, db, "migrations", 32); err != nil {
 		return err
 	}
 	if _, err = lock.ExecContext(ctx, "SELECT r.route_key,p.client_upload_id,p.client_digest FROM saved_routes r,visit_photos p LIMIT 0"); err != nil {
 		return err
 	}
-	if _, err = lock.ExecContext(ctx, "SELECT q.custom_point,c.id FROM quest_steps q,nearby_captures c LIMIT 0"); err != nil {
+	if _, err = lock.ExecContext(ctx, "SELECT q.custom_point,c.id,v.captured_at FROM quest_steps q,nearby_captures c,visits v LIMIT 0"); err != nil {
 		return err
 	}
-	slog.Info("offline and quest schema verified", "from", version, "version", 31)
+	slog.Info("offline and quest schema verified", "from", version, "version", 32)
 	return nil
 }

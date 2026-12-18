@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHistoryController} from '../src/history/controller.ts';
-import {createApiClient,decodeHistoryPage} from '../src/api/client.ts';
-import {privatePhotoDataUri} from '../src/history/photo.ts';
+import {createApiClient,decodeHistoryPage,decodeVisitOutcome} from '../src/api/client.ts';
+import {privatePhotoDataUri,visitDateLabel} from '../src/history/photo.ts';
 const item=id=>({id,place_id:1,place_name:'Музей',place_active:true,timezone:'Europe/Minsk',created_at:'2026-10-30T12:00:00Z',confirmed_at:'2026-10-30T12:00:00Z',photo_id:null,xp_awarded:100});
 const page=(ids,next=null)=>({visits:ids.map(item),next_cursor:next});
 test('history pagination retries without losing rows and removes duplicate IDs',async()=>{
@@ -32,4 +32,17 @@ test('private image conversion supports cancellation without persisting any file
  let reader;const make=()=>reader={result:null,onload:null,onerror:null,onabort:null,readAsDataURL(){},abort(){this.aborted=true;}};
  const abort=new AbortController();const pending=privatePhotoDataUri(new Blob(['x']),abort.signal,make);abort.abort();await assert.rejects(pending,e=>e.kind==='cancelled');assert.equal(reader.aborted,true);assert.equal(reader.onload,null);
  const ready=privatePhotoDataUri(new Blob(['x']),new AbortController().signal,make);reader.result='data:image/jpeg;base64,eA==';reader.onload();assert.equal(await ready,reader.result);
+});
+
+test('Minsk midnight separates an offline visit from its confirmation', () => {
+  const captured_at = '2026-12-18T20:55:00Z';
+  const confirmed_at = '2026-12-18T21:10:00Z';
+  const visit = {...item(1), captured_at, confirmed_at, created_at: confirmed_at};
+  const decode = row => decodeHistoryPage({...page([]), visits: [row]}).visits[0];
+  const label = row => visitDateLabel(row.captured_at, row.confirmed_at, row.timezone);
+  assert.match(label(decode(visit)), /^Посещено — 18 декабря 2026.*23:55/);
+  assert.match(label(decode({...visit, captured_at: undefined})), /^Подтверждено — 19 декабря 2026.*00:10/);
+  assert.throws(() => decode({...visit, captured_at: 'bad'}));
+  const response = {visit: {...visit, status:'confirmed', photo_id:'00000000-0000-4000-8000-000000000001'}, xp_awarded:100};
+  assert.equal(decodeVisitOutcome(response).visit.captured_at, captured_at);
 });

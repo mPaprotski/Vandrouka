@@ -341,6 +341,17 @@ func TestConfirmationPostgresIntegration(t *testing.T) {
 			if err != nil || !replay.Replay || replay.Visit.ID != got.Visit.ID || count("visits") != before+1 || count("xp_transactions") != awards {
 				t.Fatal("late replay changed outcome", err)
 			}
+			for _, v := range []Visit{got.Visit, replay.Visit} {
+				if tc.stale {
+					if v.CapturedAt != nil {
+						t.Fatal("rejected capture")
+					}
+					continue
+				}
+				if v.CapturedAt == nil || !v.CapturedAt.Equal(shot.Truncate(time.Microsecond)) || !v.ConfirmedAt.Equal(now.Truncate(time.Microsecond)) {
+					t.Fatal("incorrect visit timestamps", v)
+				}
+			}
 		})
 	}
 	offline := input(photo(owner, true))

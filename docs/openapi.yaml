@@ -2364,7 +2364,7 @@ paths:
       x-implementation-status: implemented
       security:
       - BearerAuth: []
-      description: Private no-store history. Sort by created_at DESC, id DESC; opaque
+      description: Private no-store history. Sort by captured_at (fallback confirmed_at) DESC, id DESC. Legacy cursors retain created_at order. Opaque
         keyset cursor. Hidden and rejected visits excluded; deleted photos yield null.
         XP remains in ledger. Cursor is not an owner selector.
       parameters:
@@ -3353,6 +3353,10 @@ components:
         created_at:
           type: string
           format: date-time
+        captured_at:
+          type: string
+          format: date-time
+          description: Validated photo time, omitted when unknown or the visit is hidden or rejected.
         confirmed_at:
           type: string
           format: date-time
@@ -4401,6 +4405,10 @@ components:
         created_at:
           type: string
           format: date-time
+        captured_at:
+          type: string
+          format: date-time
+          description: Validated photo time, omitted when unknown or the visit is hidden or rejected.
         confirmed_at:
           type: string
           format: date-time
@@ -4603,6 +4611,10 @@ components:
           type: integer
           minimum: 1
           nullable: true
+        captured_at:
+          type: string
+          format: date-time
+          description: Validated photo time, omitted when unknown or the visit is hidden or rejected.
         confirmed_at:
           type: string
           format: date-time

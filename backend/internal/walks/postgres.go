@@ -44,6 +44,7 @@ func load(ctx context.Context, tx pgx.Tx, owner int64, id string) (Walk, error) 
 	rows, err := tx.Query(ctx, `SELECT s.place_id,s.visit_id IS NOT NULL,
  CASE WHEN v.deleted_at IS NULL THEN v.id END,
  CASE WHEN v.deleted_at IS NULL THEN v.confirmed_at END,
+ CASE WHEN v.deleted_at IS NULL THEN v.captured_at END,
  CASE WHEN v.deleted_at IS NULL AND p.deleted_at IS NULL AND p.status='ready' THEN p.id::text END
  FROM walk_stops s LEFT JOIN visits v ON v.id=s.visit_id
  LEFT JOIN visit_photos p ON p.id=v.photo_id WHERE s.walk_id=$1 AND s.user_id=$2 ORDER BY s.position`, id, owner)
@@ -54,7 +55,7 @@ func load(ctx context.Context, tx pgx.Tx, owner int64, id string) (Walk, error) 
 	w.Stops = make([]Stop, 0)
 	for rows.Next() {
 		var s Stop
-		if err = rows.Scan(&s.PlaceID, &s.Completed, &s.VisitID, &s.ConfirmedAt, &s.PhotoID); err != nil {
+		if err = rows.Scan(&s.PlaceID, &s.Completed, &s.VisitID, &s.ConfirmedAt, &s.CapturedAt, &s.PhotoID); err != nil {
 			return w, err
 		}
 		w.Stops = append(w.Stops, s)

@@ -28,14 +28,14 @@ export type UploadedPhoto = {id:string; place_id:number; status:'ready'; mime_ty
 export type LocalPhoto = {uri:string; width:number; height:number; size:number;file?:Blob};
 export type VisitRejection='too_far'|'poor_accuracy'|'stale_location'|'future_location'|'inactive_place'|'photo_not_ready';
 export type VisitInput={captured_at?:string;photo_id:string;walk_id?:string;location:{lat:number;lon:number;accuracy_m:number;observed_at:string}};
-export type VisitOutcome={visit:{id:number;place_id:number;photo_id:string;status:'confirmed'|'rejected';created_at:string;confirmed_at?:string;rejection_code?:VisitRejection};xp_awarded:0|100;error?:{code:VisitRejection;message:string}};
+export type VisitOutcome={visit:{id:number;place_id:number;photo_id:string;status:'confirmed'|'rejected';created_at:string;captured_at?:string;confirmed_at?:string;rejection_code?:VisitRejection};xp_awarded:0|100;error?:{code:VisitRejection;message:string}};
 const visitReasons:VisitRejection[]=['too_far','poor_accuracy','stale_location','future_location','inactive_place','photo_not_ready'];
 export function decodeVisitOutcome(value:unknown):VisitOutcome{
  const r=object(value),v=object(r.visit),xp=integer(r.xp_awarded,0),photo=named(v.photo_id);
  if(!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(photo)||(xp!==0&&xp!==100))return invalid();
  const base={id:integer(v.id),place_id:integer(v.place_id),photo_id:photo,created_at:timestamp(v.created_at)};
- if(v.status==='confirmed'&&v.rejection_code===undefined&&r.error===undefined)return {visit:{...base,status:'confirmed',confirmed_at:timestamp(v.confirmed_at)},xp_awarded:xp};
- if(v.status==='rejected'&&v.confirmed_at===undefined&&xp===0){
+ if(v.status==='confirmed'&&v.rejection_code===undefined&&r.error===undefined)return {visit:{...base,status:'confirmed',confirmed_at:timestamp(v.confirmed_at),...(v.captured_at===undefined?{}:{captured_at:timestamp(v.captured_at)})},xp_awarded:xp};
+ if(v.status==='rejected'&&v.captured_at===undefined&&v.confirmed_at===undefined&&xp===0){
   const error=object(r.error),code=named(v.rejection_code) as VisitRejection;
   if(!visitReasons.includes(code)||error.code!==code)return invalid();
   return {visit:{...base,status:'rejected',rejection_code:code},xp_awarded:0,error:{code,message:named(error.message)}};
@@ -51,14 +51,14 @@ export function decodeProgress(value:unknown):Progress{
  if(next<=xp||remaining!==next-xp)return invalid();
  return {total_xp:xp,level,level_start_xp:start,next_level_xp:next,xp_to_next_level:remaining};
 }
-export type HistoryItem={id:number;place_id:number;place_name:string;place_active:boolean;timezone:string;created_at:string;confirmed_at:string;photo_id:string|null;xp_awarded:0|100};
+export type HistoryItem={id:number;place_id:number;place_name:string;place_active:boolean;timezone:string;created_at:string;captured_at?:string;confirmed_at:string;photo_id:string|null;xp_awarded:0|100};
 export type HistoryPage={visits:HistoryItem[];next_cursor:string|null};
 export function decodeHistoryPage(value:unknown):HistoryPage{
  const page=object(value),seen=new Set<number>();
  const visits=array(page.visits,value=>{
   const v=object(value),id=integer(v.id),xp=integer(v.xp_awarded,0),photo=v.photo_id;
   if(seen.has(id)||(xp!==0&&xp!==100)||(photo!==null&&(typeof photo!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(photo))))return invalid();seen.add(id);
-  return {id,place_id:integer(v.place_id),place_name:named(v.place_name),place_active:boolean(v.place_active),timezone:named(v.timezone),created_at:timestamp(v.created_at),confirmed_at:timestamp(v.confirmed_at),photo_id:photo as string|null,xp_awarded:xp as 0|100};
+  return {id,place_id:integer(v.place_id),place_name:named(v.place_name),place_active:boolean(v.place_active),timezone:named(v.timezone),created_at:timestamp(v.created_at),confirmed_at:timestamp(v.confirmed_at),...(v.captured_at===undefined?{}:{captured_at:timestamp(v.captured_at)}),photo_id:photo as string|null,xp_awarded:xp as 0|100};
  });
  if(visits.length>50)return invalid();
  const cursor=page.next_cursor===null?null:named(page.next_cursor);

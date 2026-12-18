@@ -116,3 +116,15 @@ test('old action journals recover original revisions and reject duplicate action
  raw.pendingActions[1]=raw.pendingActions[0];
  assert.throws(()=>decodeSavedWalk(JSON.stringify(raw),'https://api.test',1));
 });
+
+test('walk diary retains photo time only on visible visits', async () => {
+  const {decodeDiaryWalk} = await import('../src/walks/diaryDecode.ts');
+  const visible = {place_id:7, completed:true, visit_id:19, confirmed_at:'2026-11-24T11:10:00Z', photo_id:id};
+  const decode = entry => decodeDiaryWalk({id,request,variant,timezone:'Europe/Minsk',status:'active',
+    started_at:request.start_at,paused_at:null,paused_ms:0,finished_at:null,revision:1,stops:[entry]}).stops[0];
+  assert.deepEqual(decode(visible), visible);
+  const shot = {...visible, captured_at:request.start_at};
+  assert.deepEqual(decode(shot), shot);
+  assert.throws(() => decode({...shot,captured_at:'bad'}));
+  assert.throws(() => decode({...shot,visit_id:null,confirmed_at:null,photo_id:null}));
+});

@@ -16,11 +16,11 @@ type Postgres struct{ Pool *pgxpool.Pool }
 
 const offlineWindow = 24 * time.Hour
 
-const visitColumns = `id,user_id,place_id,photo_id::text,idempotency_key::text,request_hash,status,rejection_code,created_at,confirmed_at,location_observed_at,distance_m,accuracy_m,deleted_at`
+const visitColumns = `id,user_id,place_id,photo_id::text,idempotency_key::text,request_hash,status,rejection_code,created_at,confirmed_at,captured_at,location_observed_at,distance_m,accuracy_m,deleted_at`
 
 func scanVisit(row pgx.Row) (Visit, error) {
 	var v Visit
-	err := row.Scan(&v.ID, &v.UserID, &v.PlaceID, &v.PhotoID, &v.IdempotencyKey, &v.RequestHash, &v.Status, &v.RejectionCode, &v.CreatedAt, &v.ConfirmedAt, &v.LocationObservedAt, &v.DistanceM, &v.AccuracyM, &v.DeletedAt)
+	err := row.Scan(&v.ID, &v.UserID, &v.PlaceID, &v.PhotoID, &v.IdempotencyKey, &v.RequestHash, &v.Status, &v.RejectionCode, &v.CreatedAt, &v.ConfirmedAt, &v.CapturedAt, &v.LocationObservedAt, &v.DistanceM, &v.AccuracyM, &v.DeletedAt)
 	return v, err
 }
 func (p Postgres) Confirm(ctx context.Context, c Command) (Result, error) {
@@ -108,6 +108,8 @@ func (p Postgres) Confirm(ctx context.Context, c Command) (Result, error) {
 		v.Status = Rejected
 		v.ConfirmedAt = nil
 		v.RejectionCode = &code
+	} else {
+		v.CapturedAt = c.Input.CapturedAt
 	}
 	result, err := recordVisit(ctx, tx, v, c.ReceivedAt)
 	if err != nil {
@@ -156,8 +158,8 @@ func RecordQuestVisit(ctx context.Context, tx pgx.Tx, proof QuestEvidence, now t
 }
 
 func recordVisit(ctx context.Context, tx pgx.Tx, v Visit, awardedAt time.Time) (Result, error) {
-	v, err := scanVisit(tx.QueryRow(ctx, `INSERT INTO visits(user_id,place_id,photo_id,idempotency_key,request_hash,status,rejection_code,created_at,confirmed_at,location_observed_at,distance_m,accuracy_m)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING `+visitColumns, v.UserID, v.PlaceID, v.PhotoID, v.IdempotencyKey, v.RequestHash, v.Status, v.RejectionCode, v.CreatedAt, v.ConfirmedAt, v.LocationObservedAt, v.DistanceM, v.AccuracyM))
+	v, err := scanVisit(tx.QueryRow(ctx, `INSERT INTO visits(user_id,place_id,photo_id,idempotency_key,request_hash,status,rejection_code,created_at,confirmed_at,captured_at,location_observed_at,distance_m,accuracy_m)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING `+visitColumns, v.UserID, v.PlaceID, v.PhotoID, v.IdempotencyKey, v.RequestHash, v.Status, v.RejectionCode, v.CreatedAt, v.ConfirmedAt, v.CapturedAt, v.LocationObservedAt, v.DistanceM, v.AccuracyM))
 	if err != nil {
 		return Result{}, err
 	}

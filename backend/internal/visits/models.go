@@ -58,6 +58,7 @@ type Visit struct {
 	Status             Status         `json:"status"`
 	RejectionCode      *RejectionCode `json:"rejection_code,omitempty"`
 	CreatedAt          time.Time      `json:"created_at"`
+	CapturedAt         *time.Time     `json:"captured_at,omitempty"`
 	ConfirmedAt        *time.Time     `json:"confirmed_at,omitempty"`
 	LocationObservedAt *time.Time     `json:"-"`
 	DistanceM          *float64       `json:"-"`
