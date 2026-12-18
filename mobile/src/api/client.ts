@@ -189,6 +189,13 @@ export type TransportOptions = {
 };
 export type ApiRequest = <T>(path: string, decode: (value: unknown, status: number) => T, options?: RequestOptions, transport?: TransportOptions) => Promise<T>;
 
+function retryDelay(value:string|null):number|undefined {
+  if (!value) return undefined;
+  const ms = /^\d+$/.test(value) ? Number(value)*1000 :
+    value.endsWith(' GMT') ? Date.parse(value)-Date.now() : NaN;
+  return ms>0 && Number.isSafeInteger(Date.now()+ms) ? ms : undefined;
+}
+
 export function createApiClient(options: { baseUrl?: string; fetcher?: typeof fetch; timeoutMs?: number } = {}) {
   async function request<T>(path: string, decode: (value: unknown, status:number) => T, requestOptions: RequestOptions = {}, transport: TransportOptions = {}): Promise<T> {
     const base = options.baseUrl === undefined ? getApiBaseUrl() : parseApiBaseUrl(options.baseUrl);
@@ -238,8 +245,7 @@ export function createApiClient(options: { baseUrl?: string; fetcher?: typeof fe
             if ('message' in detail && typeof detail.message === 'string' && detail.message.trim()) message = detail.message;
           }
         }
-        const after = response.headers.get('Retry-After');
-        const retryAfterMs = after && /^[1-9][0-9]{0,2}$/.test(after) ? Math.min(Number(after), 120) * 1000 : undefined;
+        const retryAfterMs = retryDelay(response.headers.get('Retry-After'));
         throw new ApiError('http', message, { status, code, requestId, retryAfterMs });
       }
       return decode(data,response.status);

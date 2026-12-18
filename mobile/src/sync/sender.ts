@@ -5,7 +5,7 @@ import type {SessionController} from '../auth/session';
 import {database,scope} from '../storage/database';
 import {cacheWalkDetails} from '../storage/history';
 import {syncWalk} from '../walks/diary';
-import {delayFor,replay,type PendingVisit} from './offline';
+import {delayFor,manualRetry,replay,type PendingVisit} from './offline';
 
 type Job={id:string;payload:string;attempts:number;retry:number;error:string|null};
 const tails=new Map<number,Promise<void>>();
@@ -22,14 +22,16 @@ export async function jobs(owner:number){
  return (await database()).getAllAsync<Job>('SELECT * FROM sync_queue WHERE scope=? ORDER BY rowid',scope(owner));
 }
 
-async function send(owner:number,session:SessionController,force:boolean){
+async function send(owner:number,session:SessionController,manual:boolean){
  const db=await database();
  const key=scope(owner);
  for(const job of await jobs(owner)){
-   if(job.retry<0||(!force&&job.retry>Date.now()))continue;
+   // Every trigger observes persisted backoff, including a manual sync.
+   if(job.retry>Date.now() || (job.retry<0 && !(manual && job.retry===manualRetry)))continue;
    const item:PendingVisit=JSON.parse(job.payload);
    const live=session.getSnapshot();
    if(live.status!=='authenticated'||live.user.id!==owner)return;
+   let malformed=job.retry===manualRetry ? 0 : item.malformedResponses??0;
    try{
      const result=await replay(item,{
        upload:async()=>{
@@ -38,6 +40,9 @@ async function send(owner:number,session:SessionController,force:boolean){
          return uploaded.id;
        },
        checkpoint:async saved=>{
+         // Upload succeeded. Confirmation gets its own retry budget.
+         malformed=0;
+         delete saved.malformedResponses;
          await db.runAsync('UPDATE sync_queue SET payload=? WHERE scope=? AND id=?',JSON.stringify(saved),key,item.id);
        },
        confirm:async input=>{
@@ -69,8 +74,16 @@ async function send(owner:number,session:SessionController,force:boolean){
      const current=session.getSnapshot();
      if(current.status!=='authenticated'||current.user.id!==owner)return;
      const delay=delayFor(error,job.attempts);
-     await db.runAsync('UPDATE sync_queue SET attempts=attempts+1,retry=?,error=? WHERE scope=? AND id=?',
-       delay<0?-1:Date.now()+delay,error instanceof Error?error.message:'Ошибка отправки',key,item.id);
+     const unreadable=error instanceof ApiError && error.kind==='invalid_response' &&
+       error.status!==undefined && error.status>=200 && error.status<300;
+     malformed=unreadable ? malformed+1 : 0;
+     const retry=delay<0 ? -1 : malformed>=3 ? manualRetry : Date.now()+delay;
+     // Update only the counter in the current payload. A checkpoint may have
+     // added a remote photo ID or detached a closed walk since jobs() ran.
+     await db.runAsync(
+       `UPDATE sync_queue SET attempts=attempts+1,retry=?,error=?,
+        payload=json_set(payload,'$.malformedResponses',?) WHERE scope=? AND id=?`,
+       retry,error instanceof Error?error.message:'Ошибка отправки',malformed,key,item.id);
      if(delay>=0 && error instanceof ApiError && error.kind==='network')break;
    }finally{changed();}
  }
@@ -79,9 +92,9 @@ async function send(owner:number,session:SessionController,force:boolean){
 
 // Serialize sends per account. A new shutter press during an older batch gets
 // a fresh read of SQLite instead of waiting for the next foreground timer.
-export function drainVisits(owner:number,session:SessionController,force:boolean){
+export function drainVisits(owner:number,session:SessionController,manual:boolean){
  const prior=tails.get(owner)??Promise.resolve();
- const next=prior.catch(()=>{}).then(()=>send(owner,session,force));
+ const next=prior.catch(()=>{}).then(()=>send(owner,session,manual));
  tails.set(owner,next);
  return next.finally(()=>{if(tails.get(owner)===next)tails.delete(owner);});
 }

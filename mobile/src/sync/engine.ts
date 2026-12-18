@@ -53,8 +53,13 @@ async function pull(owner:number,session:SessionController,signal:AbortSignal,ma
  }
  if(!signal.aborted)await writeSnapshot(owner,'manifest',manifest??null);
 }
-export function synchronize(owner:number,session:SessionController,force=true){
+export function synchronize(owner:number,session:SessionController,manual=false):Promise<void>{
  const prior=active.get(owner);
+ // A manual retry must not disappear behind an automatic history refresh.
+ if(prior && manual)return prior.catch(()=>{}).then(()=>{
+   const state=session.getSnapshot();
+   if(state.status==='authenticated' && state.user.id===owner)return synchronize(owner,session,true);
+ });
  if(prior)return prior;
  const abort=new AbortController();
  const unsubscribe=session.subscribe(()=>{
@@ -62,7 +67,7 @@ export function synchronize(owner:number,session:SessionController,force=true){
    if(state.status!=='authenticated'||state.user.id!==owner)abort.abort();
  });
  const work=(async()=>{
-   await drainVisits(owner,session,force);
+   await drainVisits(owner,session,manual);
    if(abort.signal.aborted)return;
    const manifest=await session.withAccess(token=>api.syncManifest(token,abort.signal),owner).catch(error=>{
      if(error instanceof ApiError&&error.status===404)return undefined;
@@ -83,21 +88,21 @@ export function OfflineSync(){
    if(owner===null)return;
    void registerVisitRetries().catch(()=>{});
    let online=false,stopped=false;
-   const run=(force:boolean)=>{
+   const run=()=>{
      if(!online||stopped||AppState.currentState!=='active')return;
-     void synchronize(owner,controller,force).catch(()=>{});
+     void synchronize(owner,controller).catch(()=>{});
    };
    const unsubscribe=NetInfo.addEventListener(net=>{
      const prior=online;
      online=!!net.isConnected&&net.isInternetReachable!==false;
-     if(!prior&&online){void controller.resume();run(true);}
+     if(!prior&&online){void controller.resume();run();}
    });
-   const listener=AppState.addEventListener('change',value=>{if(value==='active')run(true);});
+   const listener=AppState.addEventListener('change',value=>{if(value==='active')run();});
    const timer=setInterval(async()=>{
      if(!online||AppState.currentState!=='active'||active.has(owner))return;
      const due=(await jobs(owner).catch(()=>[])).some(j=>j.retry>=0&&j.retry<=Date.now());
      const saved=await database().then(db=>db.getFirstAsync("SELECT 1 FROM snapshots WHERE scope=? AND name LIKE 'saved:%' AND json_extract(data,'$.pending')=1 LIMIT 1",scope(owner))).catch(()=>null);
-     if(due||saved)run(false);
+     if(due||saved)run();
    },15000);
    return()=>{stopped=true;clearInterval(timer);listener.remove();unsubscribe();};
  },[controller,owner]);
