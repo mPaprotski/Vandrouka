@@ -33,6 +33,11 @@ jobs:
         run: npm ci
       - name: Test
         run: npm test
+      - name: Test Android HTTP connection reuse on loopback
+        run: |
+          mvn -B -q -f scripts/android-http/pom.xml org.apache.maven.plugins:maven-dependency-plugin:3.8.1:build-classpath -Dmdep.outputFile="$RUNNER_TEMP/okhttp.cp"
+          idle=$(node -p "require('./plugins/withAndroidHttpPool').idleSeconds")
+          java -cp "$(cat "$RUNNER_TEMP/okhttp.cp")" scripts/android-http/PoolRegression.java "$idle"
       - name: Typecheck
         run: npm run typecheck
       - name: Lint
