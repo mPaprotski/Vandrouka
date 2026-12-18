@@ -161,7 +161,7 @@ func TestWalkDiaryPostgresLifecycle(t *testing.T) {
 	equivalent := create
 	equivalent.ID = strings.ToUpper(create.ID)
 	equivalent.StartedAt = create.StartedAt.In(time.FixedZone("Minsk", 3*3600))
-	equivalent.Request = json.RawMessage(strings.ReplaceAll(string(rawPlan), "53.9", "53.900"))
+	equivalent.Request = equivalentLatitude(rawPlan)
 	do(owner, "POST", "/v1/me/walks", equivalent, "", 200)
 	changed := create
 	changed.Request = json.RawMessage(strings.Replace(string(rawPlan), `"budget_minutes":90`, `"budget_minutes":95`, 1))
@@ -279,5 +279,18 @@ func TestWalkDiaryPostgresLifecycle(t *testing.T) {
 		if count != 0 {
 			t.Fatal("account cascade left rows", table, count)
 		}
+	}
+}
+
+// Change only the coordinate. A timestamp can also contain 53.9 seconds.
+func equivalentLatitude(plan json.RawMessage) json.RawMessage {
+	return json.RawMessage(strings.Replace(string(plan), `"lat":53.9,`, `"lat":53.900,`, 1))
+}
+
+func TestEquivalentWalkLatitudePreservesTimestamp(t *testing.T) {
+	raw := json.RawMessage(`{"start":{"lat":53.9,"lon":27.55},"start_at":"2026-12-18T21:15:53.987Z"}`)
+	want := `{"start":{"lat":53.900,"lon":27.55},"start_at":"2026-12-18T21:15:53.987Z"}`
+	if got := string(equivalentLatitude(raw)); got != want {
+		t.Fatalf("got %s", got)
 	}
 }
