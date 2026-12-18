@@ -36,7 +36,16 @@ type postgresRouteJobStore struct{ pool *pgxpool.Pool }
 
 // All admissions/claims share this transaction lock across server instances.
 // Transactions never span routing, network requests or computation.
-const routeJobLock int64 = 731927503
+const (
+	routeJobLock           int64 = 731927503
+	maxUnfinishedRouteJobs       = 16
+	// Reserve a result slot on admission so Finish never evicts an unexpired result.
+	maxStoredRouteJobs = 256
+)
+
+type resultCapacityError struct{ retrySeconds int }
+
+func (e *resultCapacityError) Error() string { return "route result capacity exhausted" }
 
 func (s postgresRouteJobStore) Cleanup(ctx context.Context) error {
 	_, err := s.pool.Exec(ctx, `DELETE FROM route_jobs WHERE state='done' AND expires_at<=clock_timestamp()`)
@@ -54,11 +63,17 @@ func (s postgresRouteJobStore) Enqueue(ctx context.Context, id string, raw []byt
 	if _, err = tx.Exec(ctx, `DELETE FROM route_jobs WHERE state='done' AND expires_at<=clock_timestamp()`); err != nil {
 		return err
 	}
-	var count int
-	if err = tx.QueryRow(ctx, "SELECT count(*) FROM route_jobs").Scan(&count); err != nil {
+	// Count both limits in one snapshot. An expired lease still needs a worker.
+	var unfinished, stored, retrySeconds int
+	if err = tx.QueryRow(ctx, `SELECT count(*) FILTER (WHERE state <> 'done'), count(*),
+  GREATEST(1, ceil(extract(epoch FROM min(expires_at) - clock_timestamp())))::int
+  FROM route_jobs`).Scan(&unfinished, &stored, &retrySeconds); err != nil {
 		return err
 	}
-	if count >= 16 {
+	if stored >= maxStoredRouteJobs {
+		return &resultCapacityError{retrySeconds: retrySeconds}
+	}
+	if unfinished >= maxUnfinishedRouteJobs {
 		return errJobBusy
 	}
 	if _, err = tx.Exec(ctx, "INSERT INTO route_jobs(id,request) VALUES($1,$2)", id, raw); err != nil {
