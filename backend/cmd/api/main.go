@@ -104,17 +104,7 @@ func run() error {
 	service := routes.NewService(catalog, routes.WithMatrixBuilder(planner.NewRouterMatrixBuilder(client)), routes.WithVariantPlanner(engine), routes.WithDirections(client))
 	r.Group(func(r chi.Router) {
 		r.Use(apihttp.CatalogResponses(10 * time.Second))
-		r.Get("/health", func(w http.ResponseWriter, r *http.Request) {
-			w.Header().Set("Content-Type", "application/json")
-			pingCtx, cancel := context.WithTimeout(r.Context(), time.Second)
-			defer cancel()
-			if err := pool.Ping(pingCtx); err != nil {
-				w.WriteHeader(http.StatusServiceUnavailable)
-				_, _ = w.Write([]byte(`{"status":"unavailable"}`))
-				return
-			}
-			_, _ = w.Write([]byte(`{"status":"ok"}`))
-		})
+		r.Get("/health", health(pool.Ping))
 		apihttp.RegisterCatalog(r, content.Catalog{Base: catalog, Registry: reviewed})
 	})
 	authentication, err := auth.NewWithLifetimes(auth.Postgres{Pool: pool}, cfg.AuthAccessTTL, cfg.AuthRefreshTTL)
@@ -250,4 +240,17 @@ func run() error {
 	}
 	slog.Info("API stopped gracefully")
 	return nil
+}
+
+func health(ping func(context.Context) error) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		ctx, cancel := context.WithTimeout(r.Context(), time.Second)
+		defer cancel()
+		if err := ping(ctx); err != nil {
+			apihttp.JSON(w, http.StatusServiceUnavailable, map[string]string{"status": "unavailable"})
+			return
+		}
+		apihttp.JSON(w, http.StatusOK, map[string]any{"status": "ok", "server_time": time.Now().UTC().Truncate(time.Millisecond)})
+	}
 }

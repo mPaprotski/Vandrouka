@@ -110,8 +110,10 @@ def main():
     visit_check = validator(spec['components']['schemas']['ConfirmVisitRequest'])
     visit_request = spec['paths']['/v1/places/{id}/visits']['post']['requestBody']['content']['application/json']['example']
     visit_check.validate(visit_request)
+    visit_check.validate(dict(visit_request, captured_at=visit_request['location']['observed_at']))
     for invalid_visit in [dict(visit_request, user_id=1), dict(visit_request, xp_awarded=100),
                           dict(visit_request, photo_id='not-a-uuid'),
+                          dict(visit_request, captured_at='not-a-date'),
                           dict(visit_request, location=dict(visit_request['location'], accuracy_m=-1)),
                           dict(visit_request, location=dict(visit_request['location'], lat=91))]:
         if not list(visit_check.iter_errors(invalid_visit)):

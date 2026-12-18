@@ -129,3 +129,134 @@ test('a successful upload resets the malformed-response counter for confirmation
  assert.equal(confirmations,3);
  assert.deepEqual(await jobs(1),[]);
 });
+
+const deadline=Date.parse(time)+24*60*60*1000;
+const clock=ms=>json({status:'ok',server_time:new Date(ms).toISOString()},200);
+
+test('a server-expired offline capture stops without sending the photo or deleting it',async t=>{
+ Date.now.mock.mockImplementation(()=>deadline+60000);
+ const calls=[];
+ t.mock.method(globalThis,'fetch',async url=>{calls.push(url);return clock(deadline+60000);});
+ await send();
+ await send(true);
+ assert.deepEqual(calls.map(url=>new URL(url).pathname),['/health']);
+ const [row]=await jobs(1);
+ assert.equal(row.retry,-1);
+ assert.match(row.error,/24 часа/);
+ assert.equal(JSON.parse(row.payload).photo.uri,item.photo.uri);
+});
+
+test('a fast phone clock cannot reject a photo still eligible on the server',async t=>{
+ Date.now.mock.mockImplementation(()=>deadline+60000);
+ const calls=[];
+ t.mock.method(globalThis,'fetch',async url=>{
+   calls.push(new URL(url).pathname);
+   if(url.endsWith('/health'))return clock(deadline-60000);
+   return url.endsWith('photo-upload')?json(uploaded):json(confirmed);
+ });
+ await send();
+ assert.deepEqual(calls,['/health','/v1/visits/photo-upload','/v1/places/7/visits']);
+ assert.deepEqual(await jobs(1),[]);
+});
+
+test('clock unavailable keeps the original queued and retries later',async t=>{
+ Date.now.mock.mockImplementation(()=>deadline+1);
+ const calls=[];
+ t.mock.method(globalThis,'fetch',async url=>{calls.push(new URL(url).pathname);throw Error('offline');});
+ await send();
+ assert.deepEqual(calls,['/health']);
+ const [row]=await jobs(1);
+ assert.equal(row.retry,deadline+5001);
+ assert.equal(JSON.parse(row.payload).id,id);
+});
+
+test('late replay after a lost confirmation uses the same remote photo, key and GPS',async t=>{
+ const calls=[];
+ t.mock.method(globalThis,'fetch',async(url,init)=>{
+   calls.push([new URL(url).pathname,init.headers['Idempotency-Key'],init.body]);
+   if(url.endsWith('photo-upload'))return json(uploaded);
+   if(calls.length===2)throw Error('lost reply');
+   return json(confirmed,200);
+ });
+ await send();
+ Date.now.mock.mockImplementation(()=>deadline+3600000);
+ await send();
+ assert.deepEqual(calls.map(c=>c[0]),['/v1/visits/photo-upload','/v1/places/7/visits','/v1/places/7/visits']);
+ assert.deepEqual(calls[1],calls[2]);
+ assert.equal(calls[2][1],id);
+ assert.equal(JSON.parse(calls[2][2]).captured_at,time);
+ assert.deepEqual(await jobs(1),[]);
+});
+
+test('exactly 24 hours on the server is still eligible, even with phone clock skew',async t=>{
+ Date.now.mock.mockImplementation(()=>deadline+1);
+ const calls=[];
+ t.mock.method(globalThis,'fetch',async url=>{
+   calls.push(new URL(url).pathname);
+   if(url.endsWith('/health'))return clock(deadline);
+   return url.endsWith('photo-upload')?json(uploaded):json(confirmed);
+ });
+ await send();
+ assert.equal(calls.length,3);
+ assert.deepEqual(await jobs(1),[]);
+});
+
+test('old API with no clock cannot cause a local rejection',async t=>{
+ Date.now.mock.mockImplementation(()=>deadline+60000);
+ t.mock.method(globalThis,'fetch',async url=>{
+   if(url.endsWith('/health'))return json({status:'ok'},200);
+   return url.endsWith('photo-upload')?json(uploaded):json(confirmed);
+ });
+ await send();
+ assert.deepEqual(await jobs(1),[]);
+});
+
+test('a slow phone clock still handles server expiry and never retries a final refusal',async t=>{
+ Date.now.mock.mockImplementation(()=>deadline-1);
+ const calls=[];
+ t.mock.method(globalThis,'fetch',async url=>{
+   calls.push(new URL(url).pathname);
+   return url.endsWith('photo-upload')?json(uploaded):json({error:{code:'offline_visit_expired',message:'expired'}},400);
+ });
+ await send();
+ await send(true);
+ assert.deepEqual(calls,['/v1/visits/photo-upload','/v1/places/7/visits']);
+ const [row]=await jobs(1);
+ assert.equal(row.retry,-1);
+ assert.equal(JSON.parse(row.payload).remote,photo);
+ assert.match(row.error,/Фото осталось на телефоне/);
+});
+
+test('GPS and capture both count and expired photos share one clock lookup',async t=>{
+ const fix=new Date(Date.parse(time)-30000).toISOString();
+ const gpsFirst={...item,id:photo,location:{...item.location,observed_at:fix}};
+ await persistVisit(1,gpsFirst);
+ Date.now.mock.mockImplementation(()=>deadline+10);
+ let checks=0;
+ t.mock.method(globalThis,'fetch',async url=>{
+   if(url.endsWith('/health')){checks++;return clock(deadline-10000);}
+   return url.endsWith('photo-upload')?json(uploaded):json(confirmed);
+ });
+ await send();
+ const rows=await jobs(1);
+ assert.equal(checks,1);
+ assert.equal(rows.length,1);
+ assert.equal(rows[0].id,photo);
+ assert.equal(rows[0].retry,-1);
+});
+
+test('a failed clock endpoint cannot permanently reject a visit or block a saved confirmation',async t=>{
+ Date.now.mock.mockImplementation(()=>deadline+1000);
+ await persistVisit(1,{...item,id:photo,remote:photo});
+ const calls=[];
+ t.mock.method(globalThis,'fetch',async url=>{
+   calls.push(new URL(url).pathname);
+   return url.endsWith('/health')?json({},403):json(confirmed,200);
+ });
+ await send();
+ assert.deepEqual(calls,['/health','/v1/places/7/visits']);
+ const rows=await jobs(1);
+ assert.equal(rows.length,1);
+ assert.equal(rows[0].id,id);
+ assert.ok(rows[0].retry>Date.now());
+});

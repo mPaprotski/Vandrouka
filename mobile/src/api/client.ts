@@ -317,8 +317,13 @@ export function createApiClient(options: { baseUrl?: string; fetcher?: typeof fe
     logout: (refreshToken:string,o?:RequestOptions)=>request('/v1/auth/logout',()=>undefined,o,{method:'POST',body:{refresh_token:refreshToken}}),
     me: (accessToken:string,o?:RequestOptions)=>request('/v1/me',value=>decodeAuthUser(object(value).user),o,{accessToken}),
     health: (o?: RequestOptions) => request('/health', value => {
-      if (object(value).status !== 'ok') return invalid();
-      return { status: 'ok' as const };
+      const body = object(value);
+      if (body.status !== 'ok') return invalid();
+      // Older servers only return status. Never reject a visit by device time alone.
+      if (body.server_time === undefined) return { status: 'ok' as const };
+      const serverTime = Date.parse(text(body.server_time));
+      if (!Number.isFinite(serverTime)) return invalid();
+      return { status: 'ok' as const, serverTime };
     }, o),
     listCities: (o?: RequestOptions) => request('/v1/cities', value => array(object(value).cities, city), o),
     listCategories: (citySlug: string, o?: RequestOptions) => request(`/v1/cities/${slug(citySlug)}/categories`, value => array(object(value).categories, category), o),

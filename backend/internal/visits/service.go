@@ -13,10 +13,11 @@ import (
 )
 
 var (
-	ErrInvalid   = errors.New("invalid visit request")
-	ErrNotFound  = errors.New("visit resource not found")
-	ErrConflict  = errors.New("idempotency conflict")
-	ErrPhotoUsed = errors.New("photo already confirmed")
+	ErrInvalid        = errors.New("invalid visit request")
+	ErrOfflineExpired = errors.New("offline visit expired")
+	ErrNotFound       = errors.New("visit resource not found")
+	ErrConflict       = errors.New("idempotency conflict")
+	ErrPhotoUsed      = errors.New("photo already confirmed")
 )
 
 type Location struct {

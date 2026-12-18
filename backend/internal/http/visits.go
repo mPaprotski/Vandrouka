@@ -49,6 +49,8 @@ func RegisterVisits(r chi.Router, authentication AuthService, service VisitServi
 			switch {
 			case errors.Is(err, walks.ErrConflict), errors.Is(err, walks.ErrInvalid):
 				Error(w, 409, "walk_conflict", "Прогулка завершена, на паузе или изменилась. Обновите её состояние.")
+			case errors.Is(err, visits.ErrOfflineExpired):
+				Error(w, 400, "offline_visit_expired", "С момента съёмки прошло больше 24 часов. Для подтверждения нужен новый снимок на месте.")
 			case errors.Is(err, visits.ErrInvalid):
 				Error(w, 400, "invalid_request", "Некорректные параметры посещения")
 			case errors.Is(err, visits.ErrNotFound):

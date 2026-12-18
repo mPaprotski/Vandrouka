@@ -14,6 +14,8 @@ import (
 
 type Postgres struct{ Pool *pgxpool.Pool }
 
+const offlineWindow = 24 * time.Hour
+
 const visitColumns = `id,user_id,place_id,photo_id::text,idempotency_key::text,request_hash,status,rejection_code,created_at,confirmed_at,location_observed_at,distance_m,accuracy_m,deleted_at`
 
 func scanVisit(row pgx.Row) (Visit, error) {
@@ -49,6 +51,11 @@ func (p Postgres) Confirm(ctx context.Context, c Command) (Result, error) {
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return Result{}, err
+	}
+	// A committed result must remain replayable after the deadline, even
+	// when the unconfirmed media cleanup window has also elapsed.
+	if captured := c.Input.CapturedAt; captured != nil && captured.Before(c.ReceivedAt.Add(-offlineWindow)) {
+		return Result{}, ErrOfflineExpired
 	}
 	if c.Input.WalkID != "" && c.Input.CapturedAt == nil {
 		if err = walks.ValidateActive(ctx, tx, c.Owner, c.Input.WalkID, c.Place); err != nil {
@@ -89,10 +96,10 @@ func (p Postgres) Confirm(ctx context.Context, c Command) (Result, error) {
 	if captured := c.Input.CapturedAt; captured != nil {
 		// Only delayed camera submissions sharing the same upload/visit UUID qualify.
 		// Never replace the device fix with the time of reconnection.
-		if upload == nil || *upload != c.Key || captured.After(uploadedAt.Add(policy.FutureSkew)) || captured.Before(c.ReceivedAt.Add(-24*time.Hour)) || c.Input.Location.ObservedAt.Sub(*captured).Abs() > 30*time.Second {
+		if upload == nil || *upload != c.Key || captured.After(uploadedAt.Add(policy.FutureSkew)) || c.Input.Location.ObservedAt.Sub(*captured).Abs() > 30*time.Second {
 			return Result{}, ErrInvalid
 		}
-		policy.MaxAge = 24 * time.Hour
+		policy.MaxAge = offlineWindow
 	}
 	code := policy.reject(active, status == Ready, distance, c.Input.Location, c.ReceivedAt)
 	storedTime := c.ReceivedAt.Truncate(time.Microsecond)

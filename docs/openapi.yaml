@@ -1380,8 +1380,12 @@ paths:
       description: 'Owner comes from the session. Same owner/key and normalized payload replay the stored
         outcome, including a rejection. Changed payload with the same key returns 409. First confirmed place
         gives 100 XP; later visits give 0. Visit, XP award and optional walk-stop completion commit atomically.
+        For a new offline submission captured_at and location.observed_at may each be at most
+        24 hours old (inclusive) and must be within 30 seconds of each other. Use the original
+        upload UUID as the confirmation key. A capture older than 24 hours returns HTTP 400
+        offline_visit_expired. Exact replays return the stored outcome even after this deadline.
         GPS defaults are distance <= 70 m, accuracy <= 30 m, observed_at in [received_at - 120 s, received_at
-        + 30 s], inclusive and without rounding. Failure precedence is inactive_place, photo_not_ready,
+        + 30 s] without captured_at, inclusive and without rounding. Failure precedence is inactive_place, photo_not_ready,
         poor_accuracy, stale_location, future_location, too_far. Missing/foreign/deleted photo is 404; a
         photo already used for confirmation is 409 photo_already_used. Resource checks precede business
         validation. Replay precedes resource checks and never reevaluates GPS. Canonical UUID case, UTC
@@ -1919,6 +1923,10 @@ paths:
                 required:
                 - status
                 properties:
+                  server_time:
+                    type: string
+                    format: date-time
+                    description: Текущее время API в UTC для проверки срока перед загрузкой снимка.
                   status:
                     type: string
                     enum:
@@ -3454,6 +3462,10 @@ components:
       - photo_id
       - location
       properties:
+        captured_at:
+          type: string
+          format: date-time
+          description: Время съёмки при отложенной отправке. При повторе сохраняется исходное значение.
         photo_id:
           type: string
           format: uuid

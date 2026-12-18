@@ -57,6 +57,7 @@ func TestVisitHTTP(t *testing.T) {
 		{name: "foreign", body: valid, err: visits.ErrNotFound, want: 404, calls: 1},
 		{name: "conflict", body: valid, err: visits.ErrConflict, want: 409, calls: 1},
 		{name: "consumed", body: valid, err: visits.ErrPhotoUsed, want: 409, calls: 1},
+		{name: "expired offline", body: strings.Replace(valid, `"photo_id"`, `"captured_at":"2026-12-18T10:00:00Z","photo_id"`, 1), err: visits.ErrOfflineExpired, want: 400, calls: 1},
 		{name: "invalid", body: valid, err: visits.ErrInvalid, want: 400, calls: 1},
 		{name: "database error", body: valid, err: errors.New("private sql credentials"), want: 500, calls: 1},
 	}
@@ -99,6 +100,9 @@ func TestVisitHTTP(t *testing.T) {
 			r.ServeHTTP(recorder, req)
 			if recorder.Code != tt.want || f.calls != tt.calls {
 				t.Fatalf("status %d calls %d body %s", recorder.Code, f.calls, recorder.Body)
+			}
+			if tt.err == visits.ErrOfflineExpired && !strings.Contains(recorder.Body.String(), `"code":"offline_visit_expired"`) {
+				t.Fatal(recorder.Body.String())
 			}
 			if recorder.Header().Get("Cache-Control") != "no-store" || recorder.Header().Get("X-Request-ID") == "" {
 				t.Fatal("missing private headers")

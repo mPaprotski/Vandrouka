@@ -6,13 +6,14 @@ import * as FS from 'expo-file-system/legacy';
 import type {SessionController} from '../auth/session';
 import {database,scope,readSnapshot} from '../storage/database';
 import {jobs,observe,synchronize} from '../sync/engine';
-import {manualRetry,type PendingVisit} from '../sync/offline';
+import {manualRetry,pendingVisitNotice,type PendingVisit} from '../sync/offline';
 import {AppButton} from './ui/AppButton';
 import {Text} from './ui/ThemedText';
 
 export function SyncPanel({owner,session,compact=false}:{owner:number;session:SessionController;compact?:boolean}){
  const net=useNetInfo();
  const [rows,setRows]=useState<Awaited<ReturnType<typeof jobs>>>([]);
+ const [now,setNow]=useState(Date.now);
  const [last,setLast]=useState<number>();
  const [count,setCount]=useState(0);
  const [pending,setPending]=useState(0);
@@ -20,7 +21,7 @@ export function SyncPanel({owner,session,compact=false}:{owner:number;session:Se
  const [message,setMessage]=useState('');
  const refresh=useCallback(async()=>{
    const db=await database();
-   setRows((await jobs(owner)).filter(row=>row.retry<0));
+   setRows(await jobs(owner));
    setLast(await readSnapshot<number>(owner,'lastSync'));
    const total=await db.getFirstAsync<{n:number}>('SELECT count(*) n FROM photos WHERE scope=?',scope(owner));
    setCount(total?.n??0);
@@ -29,8 +30,11 @@ export function SyncPanel({owner,session,compact=false}:{owner:number;session:Se
  },[owner]);
  useFocusEffect(useCallback(()=>{
    const update=()=>{void refresh().catch(()=>setMessage('Не удалось прочитать данные на телефоне.'));};
+   setNow(Date.now());
    update();
-   return observe(update);
+   const stop=observe(update);
+   const timer=setInterval(()=>setNow(Date.now()),60000);
+   return ()=>{stop();clearInterval(timer);};
  },[refresh]));
  async function run(clear=false){
    setBusy(true);setMessage('');
@@ -60,7 +64,7 @@ export function SyncPanel({owner,session,compact=false}:{owner:number;session:Se
      const item:PendingVisit=JSON.parse(row.payload);
      return <View key={row.id} style={{gap:4}}>
        <Text>Место №{item.place} · {new Date(item.captured).toLocaleString('ru-RU')}</Text>
-       <Text>{'Не подтверждено'}{row.error?' · '+row.error:''}</Text>
+       <Text>{row.retry>=0?pendingVisitNotice(item,now):'Не подтверждено'}{row.error?' · '+row.error:''}</Text>
        {row.retry===manualRetry&&<Text>Не удалось прочитать ответ сервера. Нажмите «Синхронизировать», чтобы повторить отправку.</Text>}
        {row.retry<0&&<AppButton title="Скрыть запись и оставить фото" variant="secondary" onPress={()=>void database().then(db=>db.runAsync('DELETE FROM sync_queue WHERE scope=? AND id=? AND retry<0',scope(owner),row.id)).then(refresh).catch(()=>setMessage('Не удалось обновить очередь.'))}/>}
      </View>;
