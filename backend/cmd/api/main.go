@@ -214,10 +214,16 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("configure route limits: %w", err)
 	}
+	polls, err := apihttp.NewRouteLimiter(apihttp.RouteLimitOptions{
+		RequestsPerMinute: 60, Burst: 6, MaxConcurrent: 4, MaxClients: cfg.RouteMaxClients, IdleTTL: time.Minute,
+	})
+	if err != nil {
+		return fmt.Errorf("configure route polling limits: %w", err)
+	}
 	routeJobs := apihttp.NewPostgresRouteJobs(pool)
 	defer routeJobs.Close()
 	r.Group(func(r chi.Router) {
-		r.Use(apihttp.RouteResponses(apihttp.RouteTimeout), limiter.Middleware)
+		r.Use(apihttp.RouteResponses(apihttp.RouteTimeout), apihttp.RouteAdmission(limiter, polls))
 		apihttp.RegisterRoutes(r, service, routeJobs)
 		apihttp.RegisterRecalculation(r, service)
 	})
