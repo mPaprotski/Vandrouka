@@ -139,6 +139,9 @@ jobs:
           go run ./cmd/migrate up
           test "$(psql "$POSTGRES_DSN" -Atc "SELECT count(*) FROM places WHERE length(editorial->>'story') > 0")" = 2
           test "$(psql "$POSTGRES_DSN" -Atc "SELECT count(*) FROM opening_hours WHERE close_time='24:00'")" = 7
+          psql "$POSTGRES_DSN" -v ON_ERROR_STOP=1 -c "SELECT captured_at FROM visits LIMIT 0"
+          go run ./cmd/migrate down
+          test "$(psql "$POSTGRES_DSN" -Atc "SELECT count(*) FROM information_schema.columns WHERE table_name='visits' AND column_name='captured_at'")" = 0
           go run ./cmd/migrate down
           test "$(psql "$POSTGRES_DSN" -Atc "SELECT count(*) FROM ticket_prices WHERE amount=42")" = 1
           go run ./cmd/migrate reset

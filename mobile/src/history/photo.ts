@@ -17,3 +17,9 @@ export function historyDate(value:string,timezone:string):string{
  try{return new Intl.DateTimeFormat('ru-RU',{dateStyle:'long',timeStyle:'short',timeZone:timezone}).format(new Date(value));}
  catch{return new Intl.DateTimeFormat('ru-RU',{dateStyle:'long',timeStyle:'short',timeZone:'UTC'}).format(new Date(value))+' UTC';}
 }
+
+export function visitDateLabel(captured: string | undefined, confirmed: string, timezone: string): string {
+  return captured
+    ? 'Посещено — ' + historyDate(captured, timezone)
+    : 'Подтверждено — ' + historyDate(confirmed, timezone);
+}

@@ -3,7 +3,7 @@ import { decodeSavedWalk, type SavedWalk } from './session.ts';
 
 export type DiaryStop = {
   place_id: number; completed: boolean; visit_id: number | null;
-  confirmed_at: string | null; photo_id: string | null;
+  captured_at?: string; confirmed_at: string | null; photo_id: string | null;
 };
 export type DiaryWalk = {
   id: string; request: SavedWalk['request']; variant: SavedWalk['variant']; timezone: string;
@@ -49,6 +49,7 @@ export function decodeDiaryWalk(value: unknown): DiaryWalk {
     if (typeof s.completed !== 'boolean') return invalid();
     return { place_id: integer(s.place_id, 1), completed: s.completed,
       visit_id: s.visit_id === null ? null : integer(s.visit_id, 1),
+      ...(s.captured_at === undefined ? {} : { captured_at: date(s.captured_at) }),
       confirmed_at: s.confirmed_at === null ? null : date(s.confirmed_at),
       photo_id: s.photo_id === null ? null : id(s.photo_id) };
   });
@@ -60,7 +61,7 @@ export function decodeDiaryWalk(value: unknown): DiaryWalk {
   if (stops.length !== local.variant.stops.length || new Set(stops.map(s => s.place_id)).size !== stops.length ||
     stops.some(s => !local.variant.stops.some(p => p.place_id === s.place_id) ||
       (!s.completed && (s.visit_id !== null || s.confirmed_at !== null || s.photo_id !== null)) ||
-      (s.visit_id === null && (s.confirmed_at !== null || s.photo_id !== null)) ||
+      (s.visit_id === null && (s.captured_at !== undefined || s.confirmed_at !== null || s.photo_id !== null)) ||
       (s.visit_id !== null && s.confirmed_at === null))) return invalid();
   return walk;
 }

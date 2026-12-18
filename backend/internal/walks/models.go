@@ -30,6 +30,7 @@ type Stop struct {
 	PlaceID     int64      `json:"place_id"`
 	Completed   bool       `json:"completed"`
 	VisitID     *int64     `json:"visit_id"`
+	CapturedAt  *time.Time `json:"captured_at,omitempty"`
 	ConfirmedAt *time.Time `json:"confirmed_at"`
 	PhotoID     *string    `json:"photo_id"`
 }

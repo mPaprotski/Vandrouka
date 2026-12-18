@@ -18,6 +18,7 @@ import { getMapboxToken } from '../../../map/document';
 import { localDiaryWalk, type DiaryWalk } from '../../../walks/diaryDecode';
 import { mapWalk } from '../../../walks/geometry';
 import { elapsedWalk } from '../../../walks/session';
+import { visitDateLabel } from '../../../history/photo';
 import { distance, duration, walkTime } from '../../../walks/format';
 
 export default function WalkDetails() {
@@ -95,7 +96,7 @@ const styles = useStyles();
         return <>
           {!progress.completed && <Text style={styles.text}>Посещение не подтверждено</Text>}
           {progress.completed && progress.visit_id === null && <Text style={styles.text}>Запись посещения скрыта из истории</Text>}
-          {progress.confirmed_at && <Text style={styles.text}>Посещено — {walkTime(progress.confirmed_at, walk.timezone)}</Text>}
+          {progress.confirmed_at && <Text style={styles.text}>{visitDateLabel(progress.captured_at, progress.confirmed_at, walk.timezone)}</Text>}
           {progress.completed && progress.visit_id !== null && !progress.photo_id && <Text style={styles.text}>Фото недоступно</Text>}
           {progress.photo_id && <AppButton title={photo === progress.photo_id ? 'Скрыть фото' : 'Посмотреть фото'}
             accessibilityLabel={`${photo === progress.photo_id ? 'Скрыть' : 'Посмотреть'} фото места ${stop.name}`} variant="secondary"

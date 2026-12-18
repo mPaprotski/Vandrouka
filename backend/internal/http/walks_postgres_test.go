@@ -178,6 +178,9 @@ func TestWalkDiaryPostgresLifecycle(t *testing.T) {
 	}
 	first := input(places[0], create.ID)
 	firstKey := uuid.NewString()
+	first.CapturedAt = &first.Location.ObservedAt
+	_, err = pool.Exec(ctx, "UPDATE visit_photos SET client_upload_id=$1 WHERE id=$2", firstKey, first.PhotoID)
+	must(err)
 	bad := input(places[1], create.ID)
 	bad.Location.Lat = 54.1
 	do(owner, "POST", visitPath(places[1]), bad, uuid.NewString(), 422)
@@ -219,6 +222,9 @@ func TestWalkDiaryPostgresLifecycle(t *testing.T) {
 	must(err)
 	do(owner, "POST", visitPath(places[0]), delayed, offlineKey, 201)
 	do(owner, "POST", visitPath(places[0]), delayed, offlineKey, 200)
+	if walk.Stops[0].CapturedAt == nil || !walk.Stops[0].CapturedAt.Equal(first.CapturedAt.Truncate(time.Microsecond)) {
+		t.Fatal(walk.Stops[0])
+	}
 	if walk.Revision != 4 || !walk.Stops[0].Completed || !walk.Stops[1].Completed || *walk.Stops[1].VisitID != ordinary.Visit.ID {
 		t.Fatal(walk)
 	}
@@ -258,7 +264,7 @@ func TestWalkDiaryPostgresLifecycle(t *testing.T) {
 		t.Fatal("hidden visit did not invalidate diary")
 	}
 	hidden := walkHTTPResult[walks.Walk](t, do(owner, "GET", path, nil, "", 200)).Stops[0]
-	if !hidden.Completed || hidden.VisitID != nil || hidden.PhotoID != nil || hidden.ConfirmedAt != nil {
+	if !hidden.Completed || hidden.VisitID != nil || hidden.PhotoID != nil || hidden.ConfirmedAt != nil || hidden.CapturedAt != nil {
 		t.Fatal("hidden visit leaked", hidden)
 	}
 	_, err = pool.Exec(ctx, `DELETE FROM users WHERE id=$1`, owner.User.ID)

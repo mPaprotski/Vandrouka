@@ -8,7 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { api, type HistoryItem, type Place } from '../api/client';
 import type { SessionController } from '../auth/session';
 import {visitHistory} from '../storage/history';
-import { historyDate } from '../history/photo';
+import { visitDateLabel } from '../history/photo';
 import { useCachedResource } from '../storage/useCachedResource';
 import { DetailSheet } from './DetailSheet';
 import { PlaceOverview } from './PlaceOverview';
@@ -30,7 +30,7 @@ function HistoryCard({ item, owner, session, refresh }: { item: HistoryItem; own
   return <>
     <PlaceOverview summaryLimit={100} style={{ width: '100%', maxWidth: 640, alignSelf: 'center' }} place={resource.data ?? fallback} details={resource.data ?? undefined} timezone={item.timezone}
       photo={item.photo_id ? { id: item.photo_id, owner, session } : undefined}
-      status={`${historyDate(item.confirmed_at, item.timezone)} · ✓ Подтверждено · ${item.xp_awarded ? `+${item.xp_awarded} XP` : '0 XP'}`}
+      status={`${visitDateLabel(item.captured_at, item.confirmed_at, item.timezone)} · ${item.xp_awarded ? `+${item.xp_awarded} XP` : '0 XP'}`}
       footer={<View style={{ gap: 6 }}>
         {resource.state.status === 'error' && <AppButton title="Обновить часы и стоимость" variant="secondary" onPress={resource.retry} />}
         <View style={{ flexDirection: 'row', gap: 8 }}>

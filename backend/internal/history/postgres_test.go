@@ -86,6 +86,40 @@ func TestHistoryPostgres(t *testing.T) {
 	if len(last.Visits) != 1 || last.Visits[0].ID != oldest || last.NextCursor != nil || last.Visits[0].PhotoID != nil || last.Visits[0].XPAwarded != 100 || last.Visits[0].PlaceActive {
 		t.Fatal(last)
 	}
+	late, _ := insert(owner, at.Add(2*time.Hour), false, false)
+	later, _ := insert(owner, at.Add(3*time.Hour), false, false)
+	_, err = pool.Exec(ctx, "UPDATE visits SET captured_at=$1 WHERE id IN ($2,$3)", at, late, later)
+	must(err)
+	token := ""
+	for _, want := range []int64{later, late, newest, middle, oldest} {
+		// Skip the newer uncaptured visit on the first page.
+		if token == "" {
+			head, e := repo.List(ctx, owner, 1, "")
+			must(e)
+			if head.Visits[0].CapturedAt != nil {
+				t.Fatal(head)
+			}
+			token = *head.NextCursor
+		}
+		page, e := repo.List(ctx, owner, 1, token)
+		must(e)
+		if len(page.Visits) != 1 || page.Visits[0].ID != want {
+			t.Fatal(want, page)
+		}
+		if page.NextCursor != nil {
+			token = *page.NextCursor
+		}
+	}
+	legacy, e := repo.List(ctx, owner, 1, encodeCursor(Item{ID: later, CreatedAt: at.Add(3 * time.Hour)}, 1))
+	must(e)
+	if legacy.Visits[0].ID != late {
+		t.Fatal(legacy)
+	}
+	c, e := decodeCursor(*legacy.NextCursor)
+	must(e)
+	if c.Version != 1 {
+		t.Fatal(c)
+	}
 	for _, tc := range []struct {
 		owner  int64
 		limit  int
