@@ -9,11 +9,13 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"sync"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/yourname/vandrouka/backend/internal/requestlog"
 )
 
 // RouteJobs owns workers, not jobs: inputs, leases and results live in PostgreSQL.
@@ -60,7 +62,15 @@ func (j *RouteJobs) register(parent context.Context, r chi.Router, generate http
 		dbctx, done := jobDBContext(req.Context())
 		err = j.store.Enqueue(dbctx, id, raw)
 		done()
+		var full *resultCapacityError
+		if errors.As(err, &full) {
+			requestlog.SetStage(req.Context(), "route_results_full")
+			w.Header().Set("Retry-After", strconv.Itoa(full.retrySeconds))
+			Error(w, 429, "rate_limited", "Хранилище результатов заполнено. Повторите позже")
+			return
+		}
 		if errors.Is(err, errJobBusy) {
+			requestlog.SetStage(req.Context(), "route_queue_full")
 			w.Header().Set("Retry-After", "10")
 			Error(w, 429, "rate_limited", "Расчёты заняты")
 			return

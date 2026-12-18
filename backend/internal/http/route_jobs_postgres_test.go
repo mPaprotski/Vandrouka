@@ -242,3 +242,121 @@ func TestRouteJobsConcurrentClaims(t *testing.T) {
 		t.Fatal("global concurrency limit", len(seen))
 	}
 }
+
+func TestRouteJobsCompletedDoNotOccupyQueue(t *testing.T) {
+	s := routeJobTestStore(t)
+	ctx := context.Background()
+	for n := 1; n <= 16; n++ {
+		if err := s.Enqueue(ctx, jobID(n), []byte("{}")); err != nil {
+			t.Fatal(err)
+		}
+		j, err := s.Claim(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		status := 200
+		if n == 16 {
+			status = 503
+		}
+		if err := s.Finish(ctx, j, status, []byte(jobID(n))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.Enqueue(ctx, jobID(17), []byte("{}")); err != nil {
+		t.Fatalf("17th request with no unfinished jobs: %v", err)
+	}
+	for n, status := range map[int]int{1: 200, 16: 503} {
+		got, err := s.Get(ctx, jobID(n))
+		if err != nil || !got.Done || got.Status != status || string(got.Body) != jobID(n) {
+			t.Fatalf("retained job %d: %+v, %v", n, got, err)
+		}
+	}
+}
+
+func TestRouteJobsConcurrentAdmissionWithRunningAndExpiredLease(t *testing.T) {
+	s := routeJobTestStore(t)
+	ctx := context.Background()
+	for n := 1; n <= 3; n++ {
+		if err := s.Enqueue(ctx, jobID(n), []byte("{}")); err != nil {
+			t.Fatal(err)
+		}
+		j, err := s.Claim(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n == 1 {
+			if err := s.Finish(ctx, j, 200, []byte("{}")); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if _, err := s.pool.Exec(ctx, "UPDATE route_jobs SET lease_until=clock_timestamp()-interval '1 second' WHERE id=$1", jobID(2)); err != nil {
+		t.Fatal(err)
+	}
+	const clients = 32
+	results := make(chan error, clients)
+	for i := 0; i < clients; i++ {
+		go func(n int) { results <- s.Enqueue(ctx, jobID(n), []byte("{}")) }(i + 4)
+	}
+	accepted := 0
+	for i := 0; i < clients; i++ {
+		if err := <-results; err == nil {
+			accepted++
+		} else if !errors.Is(err, errJobBusy) {
+			t.Error(err)
+		}
+	}
+	if accepted != 14 {
+		t.Fatalf("accepted %d, want 14 alongside two unfinished jobs", accepted)
+	}
+}
+
+func TestRouteJobsReserveStorageUntilExpiry(t *testing.T) {
+	s := routeJobTestStore(t)
+	ctx := context.Background()
+	// Leave exactly one slot. Competing connections must not both reserve it.
+	_, err := s.pool.Exec(ctx, `INSERT INTO route_jobs(id,request,state,status,result,expires_at)
+ SELECT lpad(to_hex(n),48,'0'),'{}','done',200,'{}',clock_timestamp()+CASE WHEN n=1 THEN interval '90 seconds' ELSE interval '5 minutes' END
+ FROM generate_series(1,$1::int) n`, maxStoredRouteJobs-1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	results := make(chan error, 2)
+	for i := 0; i < 2; i++ {
+		go func(n int) { results <- s.Enqueue(ctx, jobID(n), []byte("{}")) }(maxStoredRouteJobs + i)
+	}
+	accepted := 0
+	for i := 0; i < 2; i++ {
+		err := <-results
+		if err == nil {
+			accepted++
+			continue
+		}
+		var full *resultCapacityError
+		if !errors.As(err, &full) || full.retrySeconds < 60 || full.retrySeconds > 90 {
+			t.Errorf("storage backoff: %v", err)
+		}
+	}
+	if accepted != 1 {
+		t.Fatalf("reserved %d slots, want 1", accepted)
+	}
+	j, err := s.Claim(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.Finish(ctx, j, 200, []byte("{}")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.pool.Exec(ctx, "UPDATE route_jobs SET expires_at=clock_timestamp()-interval '1 second' WHERE id=$1", jobID(1)); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.Enqueue(ctx, jobID(maxStoredRouteJobs+2), []byte("{}")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.Get(ctx, jobID(1)); !errors.Is(err, errJobMissing) {
+		t.Fatal("expired result visible", err)
+	}
+	if got, err := s.Get(ctx, jobID(2)); err != nil || !got.Done {
+		t.Fatal("live result evicted", err)
+	}
+}

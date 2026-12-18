@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"github.com/go-chi/chi/v5"
+	"github.com/yourname/vandrouka/backend/internal/requestlog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -100,3 +101,35 @@ func (s *testRouteJobStore) Finish(_ context.Context, _ storedRouteJob, status i
 }
 func (s *testRouteJobStore) Release(context.Context, storedRouteJob) error { return nil }
 func (s *testRouteJobStore) Cleanup(context.Context) error                 { return nil }
+
+type fullRouteJobStore struct {
+	testRouteJobStore
+	err error
+}
+
+func (s *fullRouteJobStore) Enqueue(context.Context, string, []byte) error { return s.err }
+
+func TestRouteJobCapacityResponses(t *testing.T) {
+	for _, tc := range []struct {
+		stage, after string
+		err          error
+	}{
+		{"route_queue_full", "10", errJobBusy},
+		{"route_results_full", "123", &resultCapacityError{retrySeconds: 123}},
+	} {
+		t.Run(tc.stage, func(t *testing.T) {
+			r := chi.NewRouter()
+			manager := &RouteJobs{store: &fullRouteJobStore{err: tc.err}}
+			defer manager.Close()
+			manager.register(context.Background(), r, func(http.ResponseWriter, *http.Request) { t.Error("unexpected calculation") })
+			ctx := requestlog.WithTrace(context.Background())
+			req := httptest.NewRequest("POST", "/v1/routes/jobs", strings.NewReader(`{"start":{"lat":53.9,"lon":27.56},"start_at":"2026-12-12T12:00:00+03:00","budget_minutes":60}`)).WithContext(ctx)
+			req.Header.Set("Content-Type", "application/json")
+			w := httptest.NewRecorder()
+			r.ServeHTTP(w, req)
+			if w.Code != 429 || w.Header().Get("Retry-After") != tc.after || requestlog.Stage(ctx) != tc.stage || !strings.Contains(w.Body.String(), "rate_limited") {
+				t.Fatalf("status=%d headers=%v stage=%s body=%s", w.Code, w.Header(), requestlog.Stage(ctx), w.Body.String())
+			}
+		})
+	}
+}
