@@ -2,7 +2,7 @@
   "expo": {
     "name": "Вандроўка",
     "slug": "vandrouka",
-    "version": "0.2.7",
+    "version": "0.2.10",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -17,13 +17,14 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "by.vandrouka.app",
-      "versionCode": 20
+      "versionCode": 23
     },
     "web": {
       "favicon": "./assets/favicon.png"
     },
     "scheme": "vandrouka",
     "plugins": [
+      "./plugins/withAndroidHttpPool",
       "expo-router",
       "expo-font",
       [
