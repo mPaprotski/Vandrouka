@@ -32,7 +32,7 @@ type Result struct {
 // failures discard individual candidates; provider outages fail the request.
 func (s *Service) Generate(ctx context.Context, citySlug string, request planner.Request, includeGeometry bool) (Result, error) {
 	ctx = routing.WithTravelMode(ctx, request.TravelMode)
-	prepared, err := s.Prepare(ctx, citySlug, request)
+	prepared, err := s.prepareGeneration(ctx, citySlug, request)
 	if err != nil {
 		return Result{}, err
 	}

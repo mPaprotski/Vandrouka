@@ -14,7 +14,7 @@ import (
 
 func TestBaselineFreshDirectionsAndStableOrder(t *testing.T) {
 	for _, geometry := range []bool{false, true} {
-		catalog, req, m := candidateFixture()
+		catalog, req, m := baselineFixture()
 		catalog.cards = catalog.cards[1:]
 		// Matrix is only an estimate: do not reject before actual Directions verification.
 		m[0][1].Seconds = 9000
@@ -65,7 +65,7 @@ func TestBaselineRejectsIDsBeforeRouting(t *testing.T) {
 		{"invalid target", []int64{70}, 0, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			catalog, req, m := candidateFixture()
+			catalog, req, m := baselineFixture()
 			catalog.cards = catalog.cards[1:]
 			router := &matrixRouter{matrix: m}
 			d := &directionsStub{}
@@ -83,7 +83,7 @@ func TestBaselineRejectsIDsBeforeRouting(t *testing.T) {
 func TestBaselineConstraintsAndProviderFailures(t *testing.T) {
 	for _, name := range []string{"budget", "tickets", "closed", "unreachable", "NoRoute", "quota", "bad legs", "category", "Matrix"} {
 		t.Run(name, func(t *testing.T) {
-			catalog, req, m := candidateFixture()
+			catalog, req, m := baselineFixture()
 			catalog.cards = catalog.cards[1:]
 			d := &directionsStub{paths: []routing.Route{directionPath(301.1234, 121.2345)}}
 			router := &matrixRouter{matrix: m}
@@ -124,7 +124,7 @@ func TestBaselineConstraintsAndProviderFailures(t *testing.T) {
 }
 
 func TestBaselineCanceledContext(t *testing.T) {
-	catalog, req, m := candidateFixture()
+	catalog, req, m := baselineFixture()
 	catalog.cards = catalog.cards[1:]
 	router := &matrixRouter{matrix: m}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -136,7 +136,7 @@ func TestBaselineCanceledContext(t *testing.T) {
 }
 
 func TestBaselinePreservesReverseOrderAndExactTimeBudget(t *testing.T) {
-	catalog, req, m := candidateFixture()
+	catalog, req, m := baselineFixture()
 	catalog.cards = catalog.cards[1:]
 	router := &matrixRouter{matrix: m}
 	d := &directionsStub{paths: []routing.Route{directionPath(360, 240)}}
@@ -153,4 +153,15 @@ func TestBaselinePreservesReverseOrderAndExactTimeBudget(t *testing.T) {
 	if !errors.Is(err, routes.ErrConstraintsViolation) {
 		t.Fatalf("small excess hidden: %v", err)
 	}
+}
+
+func baselineFixture() (*catalogStub, planner.Request, routing.Matrix) {
+	c, r, m := candidateFixture()
+	// Baseline also loads the closed stop between the two reachable places and the unreachable one.
+	for i := range m {
+		m[i] = append(m[i], routing.Leg{})
+	}
+	m = append(m, make([]routing.Leg, 5))
+	m[0][3] = routing.Leg{Reachable: true}
+	return c, r, m
 }

@@ -26,20 +26,19 @@ var (
 // access tokens in errors. Requests are paced below Matrix's 60/minute limit.
 // No automatic retries are made: each retry can incur additional billing.
 type MapboxClient struct {
-	baseURL     string
-	token       string
-	http        *http.Client
-	mu          sync.Mutex
-	next        time.Time
-	interval    time.Duration
-	matrixCache *legCache
+	baseURL  string
+	token    string
+	http     *http.Client
+	mu       sync.Mutex
+	next     time.Time
+	interval time.Duration
 }
 
 func NewMapboxClient(baseURL, token string, timeout time.Duration) *MapboxClient {
 	if baseURL == "" {
 		baseURL = "https://api.mapbox.com"
 	}
-	return &MapboxClient{baseURL: strings.TrimRight(baseURL, "/"), token: strings.TrimSpace(token), http: &http.Client{Timeout: timeout}, interval: 1050 * time.Millisecond, matrixCache: newLegCache(65536, 5*time.Minute)}
+	return &MapboxClient{baseURL: strings.TrimRight(baseURL, "/"), token: strings.TrimSpace(token), http: &http.Client{Timeout: timeout}, interval: 1050 * time.Millisecond}
 }
 func (c *MapboxClient) wait(ctx context.Context) error {
 	for {
@@ -170,18 +169,6 @@ func (c *MapboxClient) block(ctx context.Context, sources, targets []Point) (Mat
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	profile := mapboxProfile(ctx)
-	if matrix, ok := c.matrixCache.get(profile, sources, targets); ok {
-		return matrix, nil
-	}
-	matrix, err := c.fetchBlock(ctx, sources, targets)
-	if err == nil {
-		c.matrixCache.put(profile, sources, targets, matrix)
-	}
-	return matrix, err
-}
-
-func (c *MapboxClient) fetchBlock(ctx context.Context, sources, targets []Point) (Matrix, error) {
 	var points []Point
 	lookup := make(map[Point]int)
 	add := func(p Point) int {
