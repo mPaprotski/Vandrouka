@@ -24,6 +24,7 @@ type RouteJobs struct {
 	store  routeJobStore
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
+	wake   chan struct{}
 	active sync.Map // job ID -> *routeProgress, hints only; PostgreSQL owns the result
 }
 
@@ -39,6 +40,7 @@ func (j *RouteJobs) Close() {
 func (j *RouteJobs) register(parent context.Context, r chi.Router, generate http.HandlerFunc) {
 	ctx, cancel := context.WithCancel(parent)
 	j.cancel = cancel
+	j.wake = make(chan struct{}, 2)
 	for i := 0; i < 2; i++ {
 		j.wg.Add(1)
 		go func() { defer j.wg.Done(); j.worker(ctx, generate) }()
@@ -80,11 +82,23 @@ func (j *RouteJobs) register(parent context.Context, r chi.Router, generate http
 			Error(w, 503, "unavailable", "Хранилище расчётов недоступно")
 			return
 		}
+		// Wake an idle local worker without waiting for the recovery ticker.
+		select {
+		case j.wake <- struct{}{}:
+		default:
+		}
 		JSON(w, 202, map[string]string{"job_id": id})
 	})
 	r.Get("/v1/routes/jobs/{job_id}", func(w http.ResponseWriter, req *http.Request) {
+		id := chi.URLParam(req, "job_id")
+		// The mobile GET has a 10s timeout. Reserve 5s for the DB and
+		// 2s for transport. Never hold a connection during the wait.
+		waited := j.waitForResult(req.Context(), id, 3*time.Second)
+		if req.Context().Err() != nil {
+			return
+		}
 		dbctx, done := jobDBContext(req.Context())
-		job, err := j.store.Get(dbctx, chi.URLParam(req, "job_id"))
+		job, err := j.store.Get(dbctx, id)
 		done()
 		if errors.Is(err, errJobMissing) {
 			Error(w, 404, "not_found", "Расчёт не найден или истёк")
@@ -95,7 +109,11 @@ func (j *RouteJobs) register(parent context.Context, r chi.Router, generate http
 			return
 		}
 		if !job.Done {
-			w.Header().Set("Retry-After", j.pollDelay(job.ID))
+			delay := j.pollDelay(job.ID)
+			if waited && delay == "2" {
+				delay = "1"
+			}
+			w.Header().Set("Retry-After", delay)
 			JSON(w, 202, map[string]bool{"pending": true})
 			return
 		}
@@ -130,6 +148,7 @@ func (j *RouteJobs) worker(ctx context.Context, generate http.HandlerFunc) {
 		select {
 		case <-ctx.Done():
 			return
+		case <-j.wake:
 		case <-ticker.C:
 		}
 	}
@@ -138,6 +157,27 @@ func (j *RouteJobs) worker(ctx context.Context, generate http.HandlerFunc) {
 type routeProgress struct {
 	ctx   context.Context
 	start time.Time
+}
+
+// The worker cancels its context after Finish, or when it loses its lease.
+// Either signal means re-read PostgreSQL, never infer success from the wakeup.
+func (j *RouteJobs) waitForResult(ctx context.Context, id string, limit time.Duration) bool {
+	value, ok := j.active.Load(id)
+	if !ok {
+		return false
+	}
+	done := value.(*routeProgress).ctx.Done()
+	if done == nil {
+		return false
+	}
+	timer := time.NewTimer(limit)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+	case <-done:
+	case <-timer.C:
+	}
+	return true
 }
 
 // A queued job or one running on another instance has no local timing hint.

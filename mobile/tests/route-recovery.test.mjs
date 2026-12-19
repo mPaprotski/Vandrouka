@@ -281,3 +281,20 @@ test('acceptance gets a longer budget and near-expiry polling stays bounded',asy
  await assert.rejects(resumed.run(null,signal()),e=>e.kind==='timeout');
  assert.equal(polls,1);
 });
+
+test('held GET delivers the durable result immediately without another poll',async t=>{
+ const {open,queue,calls,advance}=setup(t);
+ queue.push(accepted,()=>{advance(3000);return response(202,{pending:true},1);},
+   ()=>{advance(1700);return success();});
+ const waits=[];
+ const jobs=await open(undefined,async ms=>{waits.push(ms);advance(ms);});
+ let completed=0;
+ await jobs.run(input,signal(),()=>{completed++;});
+ assert.deepEqual(waits,[1000,1000]);
+ assert.deepEqual(calls.map(c=>c.method),['POST','GET','GET']);
+ assert.equal(calls[2].at-calls[1].at,4000);
+ assert.equal(completed,1);
+ const restored=(await open()).snapshot();
+ assert.equal(restored.pending,null);
+ assert.equal(restored.calculation.result.seed,73);
+});
