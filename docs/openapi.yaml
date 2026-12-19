@@ -2161,7 +2161,7 @@ paths:
             Retry-After:
               schema:
                 type: integer
-              description: Рекомендуемый интервал опроса в секундах
+              description: Интервал опроса в секундах от 1 до 5 в зависимости от этапа и длительности расчёта
           content:
             application/json:
               schema:

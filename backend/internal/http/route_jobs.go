@@ -24,6 +24,7 @@ type RouteJobs struct {
 	store  routeJobStore
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
+	active sync.Map // job ID -> *routeProgress, hints only; PostgreSQL owns the result
 }
 
 func NewPostgresRouteJobs(pool *pgxpool.Pool) *RouteJobs {
@@ -94,7 +95,7 @@ func (j *RouteJobs) register(parent context.Context, r chi.Router, generate http
 			return
 		}
 		if !job.Done {
-			w.Header().Set("Retry-After", "10")
+			w.Header().Set("Retry-After", j.pollDelay(job.ID))
 			JSON(w, 202, map[string]bool{"pending": true})
 			return
 		}
@@ -133,9 +134,36 @@ func (j *RouteJobs) worker(ctx context.Context, generate http.HandlerFunc) {
 		}
 	}
 }
+
+type routeProgress struct {
+	ctx   context.Context
+	start time.Time
+}
+
+// A queued job or one running on another instance has no local timing hint.
+func (j *RouteJobs) pollDelay(id string) string {
+	value, ok := j.active.Load(id)
+	if !ok {
+		return "3"
+	}
+	progress := value.(*routeProgress)
+	if time.Since(progress.start) >= time.Minute {
+		return "5"
+	}
+	switch requestlog.Stage(progress.ctx) {
+	case "directions", "planner", "persist":
+		return "1"
+	default:
+		return "2"
+	}
+}
+
 func (j *RouteJobs) execute(parent context.Context, job storedRouteJob, generate http.HandlerFunc) {
-	ctx, cancel := context.WithCancel(parent)
+	ctx, cancel := context.WithCancel(requestlog.WithTimings(parent))
 	defer cancel()
+	progress := &routeProgress{ctx, time.Now()}
+	j.active.Store(job.ID, progress)
+	defer j.active.CompareAndDelete(job.ID, progress)
 	heartDone := make(chan struct{})
 	go func() {
 		defer close(heartDone)
@@ -174,11 +202,14 @@ func (j *RouteJobs) execute(parent context.Context, job storedRouteJob, generate
 		if status == 0 {
 			status = 200
 		}
+		requestlog.SetStage(ctx, "persist")
 		dbctx, done := jobDBContext(ctx)
 		err := j.store.Finish(dbctx, job, status, result.body.Bytes())
 		done()
 		if err != nil {
 			slog.Warn("route job result persistence failed")
+		} else {
+			slog.Info("route job completed", "status", status, "duration_ms", time.Since(progress.start).Milliseconds(), "stages_ms", requestlog.StageMillis(ctx))
 		}
 	}
 	cancel()

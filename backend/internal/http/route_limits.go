@@ -114,3 +114,18 @@ func clientAddress(remote string) string {
 	}
 	return addr.Unmap().String()
 }
+
+// RouteAdmission separates cheap status reads from generation and mutation.
+// Only the job GET is registered for reads in this group.
+func RouteAdmission(work, polls *RouteLimiter) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		read, write := polls.Middleware(next), work.Middleware(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == http.MethodGet {
+				read.ServeHTTP(w, r)
+				return
+			}
+			write.ServeHTTP(w, r)
+		})
+	}
+}
