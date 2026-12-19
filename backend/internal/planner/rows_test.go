@@ -51,6 +51,23 @@ func TestPlanningRowsMatchFull(t *testing.T) {
 				if err != nil || len(want) == 0 {
 					t.Fatalf("baseline %v", err)
 				}
+				// Reproduce #21 by fetching complete rows on every pass.
+				legacy := builder.PlanningRows(req, places)
+				legacy.fullPassesLeft = n
+				baseline := &countedRows{t: t, full: full}
+				legacy.client = baseline
+				for {
+					_, err := p.PlanVariants(req, places, legacy, true)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if legacy.Complete() {
+						break
+					}
+					if err := legacy.Fetch(context.Background()); err != nil {
+						t.Fatal(err)
+					}
+				}
 				m := builder.PlanningRows(req, places)
 				c := &countedRows{t: t, full: full}
 				m.client = c
@@ -69,11 +86,17 @@ func TestPlanningRowsMatchFull(t *testing.T) {
 						t.Fatal(err)
 					}
 				}
+				if c.elements > baseline.elements || c.calls > baseline.calls {
+					t.Fatalf("n=%d limit=%d seed=%d calls %d -> %d, elements %d -> %d", n, limit, seed, baseline.calls, c.calls, baseline.elements, c.elements)
+				}
 				if c.elements > n*n || c.calls == 0 || (n == 61 && c.calls >= 19) {
 					t.Fatalf("calls=%d elements=%d", c.calls, c.elements)
 				}
 				if n == 61 && seed == 1 {
-					t.Logf("limit=%d calls=%d elements=%d", limit, c.calls, c.elements)
+					if limit > 1 && (c.calls >= baseline.calls || c.elements >= baseline.elements) {
+						t.Fatal("expected smaller final block")
+					}
+					t.Logf("limit=%d calls=%d -> %d elements=%d -> %d", limit, baseline.calls, c.calls, baseline.elements, c.elements)
 				}
 			}
 		}

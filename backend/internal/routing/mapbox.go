@@ -32,13 +32,16 @@ type MapboxClient struct {
 	mu       sync.Mutex
 	next     time.Time
 	interval time.Duration
+	// Ring of admission times shared by Matrix and Directions. No route data.
+	starts []time.Time
+	cursor int
 }
 
 func NewMapboxClient(baseURL, token string, timeout time.Duration) *MapboxClient {
 	if baseURL == "" {
 		baseURL = "https://api.mapbox.com"
 	}
-	return &MapboxClient{baseURL: strings.TrimRight(baseURL, "/"), token: strings.TrimSpace(token), http: &http.Client{Timeout: timeout}, interval: 1050 * time.Millisecond}
+	return &MapboxClient{baseURL: strings.TrimRight(baseURL, "/"), token: strings.TrimSpace(token), http: &http.Client{Timeout: timeout}, interval: 80 * time.Millisecond, starts: make([]time.Time, 56)}
 }
 func (c *MapboxClient) wait(ctx context.Context) error {
 	for {
@@ -47,16 +50,26 @@ func (c *MapboxClient) wait(ctx context.Context) error {
 		}
 		c.mu.Lock()
 		now := time.Now()
-		if !now.Before(c.next) {
+		ready := c.next
+		if len(c.starts) > 0 {
+			if available := c.starts[c.cursor].Add(time.Minute); available.After(ready) {
+				ready = available
+			}
+		}
+		if !now.Before(ready) {
 			if err := ctx.Err(); err != nil {
 				c.mu.Unlock()
 				return err
+			}
+			if len(c.starts) > 0 {
+				c.starts[c.cursor] = now
+				c.cursor = (c.cursor + 1) % len(c.starts)
 			}
 			c.next = now.Add(c.interval)
 			c.mu.Unlock()
 			return nil
 		}
-		delay := c.next.Sub(now)
+		delay := ready.Sub(now)
 		c.mu.Unlock()
 		timer := time.NewTimer(delay)
 		select {
