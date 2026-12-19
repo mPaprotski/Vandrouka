@@ -298,3 +298,34 @@ test('held GET delivers the durable result immediately without another poll',asy
  assert.equal(restored.pending,null);
  assert.equal(restored.calculation.result.seed,73);
 });
+
+test('navigation receives the exact published result once, after storage finishes',async()=>{
+ let release;
+ const writing=new Promise(resolve=>{release=resolve;});
+ let began;
+ const started=new Promise(resolve=>{began=resolve;});
+ const jobs=createRouteJobs({
+  startJob:async()=>({id,retryAfterMs:0}),pollJob:async()=>result,
+ },{write:async state=>{if(state.calculation){began();await writing;}}});
+ const events=[];
+ const work=jobs.run(input,signal(),value=>{
+  assert.equal(jobs.snapshot().calculation,value);
+  assert.equal(jobs.snapshot().pending,null);
+  events.push(value);
+ });
+ await started;
+ assert.equal(events.length,0);
+ release();
+ const saved=await work;
+ assert.deepEqual(events,[saved]);
+});
+
+test('abort during final write never navigates to an obsolete result',async()=>{
+ const controller=new AbortController();
+ const jobs=createRouteJobs({
+  startJob:async()=>({id,retryAfterMs:0}),pollJob:async()=>result,
+ },{write:async state=>{if(state.calculation)controller.abort();}});
+ let pushes=0;
+ await assert.rejects(jobs.run(input,controller.signal,()=>pushes++),e=>e.kind==='cancelled');
+ assert.equal(pushes,0);
+});

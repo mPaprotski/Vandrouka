@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { api, type Place } from '../../api/client';
 import { ApiError } from '../../api/errors';
+import { routeMark } from '../../walks/resultScreen';
 import { SectionScreen } from '../../components/SectionScreen';
 import { AppButton } from '../../components/ui/AppButton';
 import { PlacesMap } from '../../components/PlacesMap';
@@ -126,7 +127,7 @@ function Preview({ variant, request, timezone, onApply, onRebuild }: {
   }
   const candidates = catalog?.filter(p => !variant.stops.some(s => s.place_id === p.id) && p.name.toLocaleLowerCase('ru-RU').includes(query.trim().toLocaleLowerCase('ru-RU')));
   const selected = displayed.stops.find(s => s.place_id === selectedId);
-  return <SectionScreen title={proposal ? 'Предлагаемое изменение' : 'Маршрут прогулки'}>
+  return <SectionScreen onTitleLayout={process.env.EXPO_PUBLIC_ROUTE_TIMING === '1' ? () => routeMark('layout') : undefined} title={proposal ? 'Предлагаемое изменение' : 'Маршрут прогулки'}>
     {proposal && <>
       <Text accessibilityLiveRegion="polite">{proposal.diff.text}</Text>
       <Text>Время — {proposal.diff.total_seconds_delta >= 0 ? '+' : '−'}{duration(Math.abs(proposal.diff.total_seconds_delta))}. Расстояние — {proposal.diff.distance_m_delta >= 0 ? '+' : '−'}{distance(Math.abs(proposal.diff.distance_m_delta))}.</Text>

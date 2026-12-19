@@ -6,8 +6,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useTheme } from './ui/theme';
 
-export function SectionScreen({ title, description, children, footer, scroll = true, city = null }: {
-  title: string; description?: string; children?: ReactNode; footer?: ReactNode; scroll?: boolean; city?: string | null;
+export function SectionScreen({ title, onTitleLayout, description, children, footer, scroll = true, city = null }: {
+  title: string; onTitleLayout?: () => void; description?: string; children?: ReactNode; footer?: ReactNode; scroll?: boolean; city?: string | null;
 }) {
 const styles = useStyles();
 const segments = useSegments();
@@ -16,12 +16,12 @@ const segments = useSegments();
     <SafeAreaView edges={segments[0] === '(tabs)' ? ['top', 'left', 'right'] : ['left', 'right', ...(footer ? ['bottom' as const] : [])]} style={styles.screen}>
       {scroll ? <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
         {city ? <Text style={styles.city}>{city}</Text> : null}
-        <Text accessibilityRole="header" style={styles.title}>{title}</Text>
+        <Text onLayout={onTitleLayout} accessibilityRole="header" style={styles.title}>{title}</Text>
         {description ? <Text style={styles.description}>{description}</Text> : null}
         {children}
       </ScrollView> : <View style={[styles.content, {flex: 1}]}>
         {city ? <Text style={styles.city}>{city}</Text> : null}
-        <Text accessibilityRole="header" style={styles.title}>{title}</Text>
+        <Text onLayout={onTitleLayout} accessibilityRole="header" style={styles.title}>{title}</Text>
         {description ? <Text style={styles.description}>{description}</Text> : null}
         {children}
       </View>}
