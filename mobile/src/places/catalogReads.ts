@@ -61,3 +61,40 @@ export async function plannerCity(list: (options: RequestOptions) => Promise<Cit
     return minsk;
   }
 }
+
+// One instance per planner screen. Only a successful server response stays
+// fresh. A fallback or error is consumed once, so the next attempt can recover.
+export function createPlannerCityLoader(list: (options: RequestOptions) => Promise<City[]>) {
+  type Result = {city: City | typeof minsk} | {error: unknown};
+  type Load = {controller: AbortController; result: Promise<Result>; expires: number};
+  let current: Load | undefined;
+
+  function start(): Load {
+    const controller = new AbortController();
+    const load: Load = {
+      controller,
+      expires: Date.now() + 5 * 60_000,
+      result: plannerCity(list, controller.signal).then(city => ({city}), error => ({error})),
+    };
+    current = load;
+    return load;
+  }
+
+  return {
+    preload() { current ??= start(); },
+    async get(signal: AbortSignal) {
+      const cancelled = () => new ApiError('cancelled', 'Расчёт отменён.');
+      if (signal.aborted) throw cancelled();
+      const load = current && current.expires > Date.now() ? current : start();
+      const result = await load.result;
+      if (signal.aborted || load.controller.signal.aborted) throw cancelled();
+      if (current === load && ('error' in result || result.city === minsk)) current = undefined;
+      if ('error' in result) throw result.error;
+      return result.city;
+    },
+    dispose() {
+      current?.controller.abort();
+      current = undefined;
+    },
+  };
+}
