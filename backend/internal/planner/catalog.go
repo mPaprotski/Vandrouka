@@ -42,12 +42,17 @@ func NewRouterMatrixBuilder(client routing.Router) *RouterMatrixBuilder {
 	return &RouterMatrixBuilder{client: client}
 }
 
-func (b *RouterMatrixBuilder) BuildMatrix(ctx context.Context, start Point, plcs []Place) (DistanceMatrix, error) {
+func matrixPoints(start Point, plcs []Place) []routing.Point {
 	points := make([]routing.Point, 1+len(plcs))
 	points[0] = routing.Point{Lat: start.Lat, Lon: start.Lon}
 	for i, p := range plcs {
 		points[1+i] = routing.Point{Lat: p.Location.Lat, Lon: p.Location.Lon}
 	}
+	return points
+}
+
+func (b *RouterMatrixBuilder) BuildMatrix(ctx context.Context, start Point, plcs []Place) (DistanceMatrix, error) {
+	points := matrixPoints(start, plcs)
 	matrix, err := b.client.Matrix(ctx, points)
 	if err != nil {
 		return nil, err
