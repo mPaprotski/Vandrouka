@@ -1,3 +1,4 @@
+import { resultScreen, routeMark } from '../../walks/resultScreen';
 import { ChoiceGroup } from '../../components/ui/ChoiceGroup';
 import { Text, TextInput } from '../../components/ui/ThemedText';
 import {useEffect,useRef,useState} from 'react';
@@ -53,15 +54,16 @@ const styles = useStyles();
  }
  async function generate(resume=false){
   if(pending.current)return;
+  routeMark('submit');
   const abort=new AbortController();pending.current=abort;setBusy(true);setMessage(resume?'Получаем сохранённый расчёт…':'Подбираем места и рассчитываем путь…');
   try{
    const input=resume?null:await buildInput(abort.signal);
-   const {result:data}=await jobs.run(input,abort.signal);
-   if(!abort.signal.aborted){
+   await jobs.run(input,abort.signal,({result})=>{
+    if(abort.signal.aborted)return;
+    routeMark('push');
+    router.push(resultScreen(result));
     setMessage('');
-    if(data.variants.length===1)router.push({pathname:'/walks/preview',params:{variantId:data.variants[0].variant_id}});
-    else router.push('/walks/variants');
-   }
+   });
   }catch(error){if(!abort.signal.aborted)setMessage(error instanceof Error?error.message:'Не удалось построить маршрут.');}
   finally{if(pending.current===abort){pending.current=null;setBusy(false);}}
  }

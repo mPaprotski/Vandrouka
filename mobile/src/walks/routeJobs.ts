@@ -1,3 +1,4 @@
+import { routeMark } from './resultScreen.ts';
 import { transientRead } from '../places/catalogReads.ts';
 import { ApiError } from '../api/errors.ts';
 import type { createWalkApi } from './api.ts';
@@ -66,7 +67,7 @@ export function createRouteJobs(service: Service, storage: Storage, sleep = paus
     revision++;
     return save({...state,pending:null});
   }
-  async function run(input: WalkInput | null, signal: AbortSignal, onComplete?: () => void): Promise<Calculation> {
+  async function run(input: WalkInput | null, signal: AbortSignal, onComplete?: (value: Calculation) => void): Promise<Calculation> {
     if (signal.aborted) throw cancelled();
     const version = ++revision;
     const check = () => { if (version!==revision || signal.aborted) throw cancelled(); };
@@ -101,14 +102,16 @@ export function createRouteJobs(service: Service, storage: Storage, sleep = paus
         const result = await service.pollJob(job.id,{signal,timeoutMs:Math.min(10000,deadline-now)});
         check();
         if (!('pending' in result)) {
+          routeMark('decoded');
           const calculation = {request:{...job.request,seed:result.seed},result};
           const finished = {calculation,pending:null};
           // Publishing the new variant can unmount the preview. Finish the
           // durable write first, then update the view and navigation together.
           await persist(finished);
           check();
+          routeMark('saved');
           publish(finished);
-          onComplete?.();
+          onComplete?.(calculation);
           return calculation;
         }
         failures = 0;

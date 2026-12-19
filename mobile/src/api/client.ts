@@ -2,6 +2,7 @@ import {createOAuthAPI} from '../auth/oauth-api.ts';
 import { createWalkApi } from '../walks/api.ts';
 import { ApiError } from './errors.ts';
 import { createQuestApi } from '../quests/api.ts';
+import { routeMark } from '../walks/resultScreen.ts';
 import { transientRead } from '../places/catalogReads.ts';
 import { briefSummary } from '../places/presentation.ts';
 import { getApiBaseUrl, parseApiBaseUrl } from '../config/api.ts';
@@ -226,6 +227,7 @@ export function createApiClient(options: { baseUrl?: string; fetcher?: typeof fe
       const response = await (options.fetcher ?? fetch)(base + path, {signal:controller.signal,headers,method:transport.method,body:transport.form??(transport.body===undefined?undefined:JSON.stringify(transport.body)),...(transport.binary?{cache:'no-store',redirect:'error'}:{})});
       requestId = response.headers.get('X-Request-ID') ?? undefined;
       status = response.status;
+      if (status === 200 && path.startsWith('/v1/routes/jobs/')) routeMark('response');
       if(response.ok&&transport.binary){
        const mime=response.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase();
        if(mime!=='image/jpeg'&&mime!=='image/png')return invalid();
