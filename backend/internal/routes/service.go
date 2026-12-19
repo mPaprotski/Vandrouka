@@ -101,7 +101,19 @@ func (s *Service) generateCandidates(ctx context.Context, prepared Prepared) (Ca
 		return Candidates{}, err
 	}
 	requestlog.SetStage(ctx, "matrix")
-	matrix, err := s.matrix.BuildMatrix(ctx, prepared.Request.Start, prepared.Places)
+	var matrix planner.DistanceMatrix
+	var err error
+	var rows *planner.PlanningRows
+	if builder, ok := s.matrix.(*planner.RouterMatrixBuilder); ok {
+		if _, ok := s.engine.(*planner.Planner); ok {
+			rows = builder.PlanningRows(prepared.Request, prepared.Places)
+		}
+	}
+	if rows != nil {
+		matrix = rows
+	} else {
+		matrix, err = s.matrix.BuildMatrix(ctx, prepared.Request.Start, prepared.Places)
+	}
 	if err != nil {
 		if ctx.Err() != nil {
 			return Candidates{}, ctx.Err()
@@ -114,13 +126,29 @@ func (s *Service) generateCandidates(ctx context.Context, prepared Prepared) (Ca
 	if matrix == nil {
 		return Candidates{}, fmt.Errorf("%w: missing matrix", ErrRoutingUnavailable)
 	}
-	requestlog.SetStage(ctx, "planner")
-	variants, err := s.engine.PlanVariants(prepared.Request, prepared.Places, matrix, true)
-	if err != nil {
-		return Candidates{}, fmt.Errorf("plan route variants: %w", err)
+	var variants []planner.Variant
+	for {
+		requestlog.SetStage(ctx, "planner")
+		variants, err = s.engine.PlanVariants(prepared.Request, prepared.Places, matrix, true)
+		if err != nil {
+			return Candidates{}, fmt.Errorf("plan route variants: %w", err)
+		}
+		if err := ctx.Err(); err != nil {
+			return Candidates{}, err
+		}
+		if rows == nil || rows.Complete() {
+			break
+		}
+		requestlog.SetStage(ctx, "matrix")
+		if err := rows.Fetch(ctx); err != nil {
+			if ctx.Err() != nil {
+				return Candidates{}, ctx.Err()
+			}
+			return Candidates{}, fmt.Errorf("%w: %w", ErrRoutingUnavailable, err)
+		}
 	}
-	if err := ctx.Err(); err != nil {
-		return Candidates{}, err
+	if rows != nil {
+		matrix = rows.Snapshot()
 	}
 	result.Matrix = matrix
 	if variants != nil {
