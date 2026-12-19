@@ -360,3 +360,38 @@ func TestRouteJobsReserveStorageUntilExpiry(t *testing.T) {
 		t.Fatal("live result evicted", err)
 	}
 }
+
+func TestRouteJobBatchRollbackAndReuse(t *testing.T) {
+	s := routeJobTestStore(t)
+	ctx := context.Background()
+	id := jobID(1)
+	payload := []byte{0, 255, 42}
+	if err := s.Enqueue(ctx, id, payload); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.pool.Exec(ctx, `INSERT INTO route_jobs(id,request,state,status,result,expires_at)
+ VALUES($1,'{}','done',200,'{}',clock_timestamp()-interval '1 minute')`, jobID(2)); err != nil {
+		t.Fatal(err)
+	}
+	// Failure in the final statement must also roll back the preceding cleanup.
+	if err := s.Enqueue(ctx, id, []byte("duplicate")); err == nil {
+		t.Fatal("duplicate accepted")
+	}
+	var count int
+	if err := s.pool.QueryRow(ctx, "SELECT count(*) FROM route_jobs").Scan(&count); err != nil || count != 2 {
+		t.Fatalf("partial commit: rows=%d err=%v", count, err)
+	}
+	j, err := s.Claim(ctx)
+	if err != nil || j.ID != id || string(j.Request) != string(payload) || j.Generation != 1 {
+		t.Fatalf("claim after failure: %+v %v", j, err)
+	}
+	if _, err = s.Claim(ctx); !errors.Is(err, errJobMissing) {
+		t.Fatalf("empty queue: %v", err)
+	}
+	if err = s.Enqueue(ctx, jobID(3), payload); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.pool.QueryRow(ctx, "SELECT count(*) FROM route_jobs").Scan(&count); err != nil || count != 2 {
+		t.Fatalf("cleanup: rows=%d err=%v", count, err)
+	}
+}

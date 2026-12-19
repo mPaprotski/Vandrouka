@@ -51,23 +51,33 @@ func (s postgresRouteJobStore) Cleanup(ctx context.Context) error {
 	_, err := s.pool.Exec(ctx, `DELETE FROM route_jobs WHERE state='done' AND expires_at<=clock_timestamp()`)
 	return err
 }
+
+// SendBatch runs the commands in one implicit transaction. Keep the lock in
+// its own statement: at READ COMMITTED the next statement sees the previous
+// lock holder's commit. A lock inside the counting CTE would use a stale snapshot.
+func lockedJobBatch() *pgx.Batch {
+	b := new(pgx.Batch)
+	b.Queue("SELECT pg_advisory_xact_lock($1)", routeJobLock)
+	return b
+}
+
 func (s postgresRouteJobStore) Enqueue(ctx context.Context, id string, raw []byte) error {
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback(ctx)
-	if _, err = tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", routeJobLock); err != nil {
-		return err
-	}
-	if _, err = tx.Exec(ctx, `DELETE FROM route_jobs WHERE state='done' AND expires_at<=clock_timestamp()`); err != nil {
-		return err
-	}
-	// Count both limits in one snapshot. An expired lease still needs a worker.
+	b := lockedJobBatch()
+	b.Queue("DELETE FROM route_jobs WHERE state='done' AND expires_at<=clock_timestamp()")
 	var unfinished, stored, retrySeconds int
-	if err = tx.QueryRow(ctx, `SELECT count(*) FILTER (WHERE state <> 'done'), count(*),
-  GREATEST(1, ceil(extract(epoch FROM min(expires_at) - clock_timestamp())))::int
-  FROM route_jobs`).Scan(&unfinished, &stored, &retrySeconds); err != nil {
+	b.Queue(`WITH capacity AS (
+ SELECT count(*) FILTER (WHERE state <> 'done') AS unfinished, count(*) AS stored,
+ GREATEST(1, ceil(extract(epoch FROM min(expires_at) - clock_timestamp())))::int AS retry
+ FROM route_jobs
+ ), admitted AS (
+ INSERT INTO route_jobs(id,request)
+ SELECT $1::text,$2::bytea FROM capacity WHERE unfinished<$3 AND stored<$4
+ )
+ SELECT unfinished,stored,retry FROM capacity`, id, raw, maxUnfinishedRouteJobs, maxStoredRouteJobs).QueryRow(func(row pgx.Row) error {
+		return row.Scan(&unfinished, &stored, &retrySeconds)
+	})
+	// Close drains every response, including deferred errors at commit.
+	if err := s.pool.SendBatch(ctx, b).Close(); err != nil {
 		return err
 	}
 	if stored >= maxStoredRouteJobs {
@@ -76,10 +86,7 @@ func (s postgresRouteJobStore) Enqueue(ctx context.Context, id string, raw []byt
 	if unfinished >= maxUnfinishedRouteJobs {
 		return errJobBusy
 	}
-	if _, err = tx.Exec(ctx, "INSERT INTO route_jobs(id,request) VALUES($1,$2)", id, raw); err != nil {
-		return err
-	}
-	return tx.Commit(ctx)
+	return nil
 }
 func (s postgresRouteJobStore) Get(ctx context.Context, id string) (storedRouteJob, error) {
 	var j storedRouteJob
@@ -92,31 +99,31 @@ func (s postgresRouteJobStore) Get(ctx context.Context, id string) (storedRouteJ
 }
 func (s postgresRouteJobStore) Claim(ctx context.Context) (storedRouteJob, error) {
 	var j storedRouteJob
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return j, err
+	var busy bool
+	b := lockedJobBatch()
+	b.Queue(`WITH capacity AS (
+ SELECT count(*) >= 2 AS busy FROM route_jobs WHERE state='running' AND lease_until>clock_timestamp()
+ ), claimed AS (
+ UPDATE route_jobs SET state='running',generation=generation+1,lease_until=clock_timestamp()+INTERVAL '30 seconds'
+ WHERE NOT (SELECT busy FROM capacity) AND id=(
+ SELECT id FROM route_jobs WHERE state='pending' OR (state='running' AND lease_until<=clock_timestamp())
+ ORDER BY created_at,id FOR UPDATE SKIP LOCKED LIMIT 1)
+ RETURNING id,request,generation
+ )
+ SELECT busy,COALESCE(id,''),request,COALESCE(generation,0)
+ FROM capacity LEFT JOIN claimed ON true`).QueryRow(func(row pgx.Row) error {
+		return row.Scan(&busy, &j.ID, &j.Request, &j.Generation)
+	})
+	if err := s.pool.SendBatch(ctx, b).Close(); err != nil {
+		return storedRouteJob{}, err
 	}
-	defer tx.Rollback(ctx)
-	if _, err = tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", routeJobLock); err != nil {
-		return j, err
+	if busy {
+		return storedRouteJob{}, errJobBusy
 	}
-	var active int
-	if err = tx.QueryRow(ctx, `SELECT count(*) FROM route_jobs WHERE state='running' AND lease_until>clock_timestamp()`).Scan(&active); err != nil {
-		return j, err
+	if j.ID == "" {
+		return storedRouteJob{}, errJobMissing
 	}
-	if active >= 2 {
-		return j, errJobBusy
-	}
-	err = tx.QueryRow(ctx, `UPDATE route_jobs SET state='running',generation=generation+1,lease_until=clock_timestamp()+INTERVAL '30 seconds'
- WHERE id=(SELECT id FROM route_jobs WHERE state='pending' OR (state='running' AND lease_until<=clock_timestamp()) ORDER BY created_at,id FOR UPDATE SKIP LOCKED LIMIT 1)
- RETURNING id,request,generation`).Scan(&j.ID, &j.Request, &j.Generation)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return j, errJobMissing
-	}
-	if err != nil {
-		return j, err
-	}
-	return j, tx.Commit(ctx)
+	return j, nil
 }
 func (s postgresRouteJobStore) Renew(ctx context.Context, j storedRouteJob) error {
 	tag, err := s.pool.Exec(ctx, `UPDATE route_jobs SET lease_until=clock_timestamp()+INTERVAL '30 seconds' WHERE id=$1 AND generation=$2 AND state='running' AND lease_until>clock_timestamp()`, j.ID, j.Generation)
