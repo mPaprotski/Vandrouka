@@ -16,6 +16,7 @@ import (
 func testMapbox(server *httptest.Server) *MapboxClient {
 	c := NewMapboxClient(server.URL, "test-private-token", time.Second)
 	c.interval = 0
+	c.starts = nil
 	return c
 }
 func TestMapboxMatrixBatching(t *testing.T) {

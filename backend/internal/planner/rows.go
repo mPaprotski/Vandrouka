@@ -13,10 +13,11 @@ type PlanningRows struct {
 	client interface {
 		Between(context.Context, []routing.Point, []routing.Point) (routing.Matrix, error)
 	}
-	points    []routing.Point
-	rows      SliceMatrix
-	pending   []int
-	requested []bool
+	points         []routing.Point
+	rows           SliceMatrix
+	pending        []int
+	requested      []bool
+	fullPassesLeft int
 }
 
 func (b *RouterMatrixBuilder) PlanningRows(req Request, places []Place) *PlanningRows {
@@ -32,7 +33,7 @@ func (b *RouterMatrixBuilder) PlanningRows(req Request, places []Place) *Plannin
 		}
 		seen[p] = true
 	}
-	return &PlanningRows{client: c, points: points, rows: make(SliceMatrix, len(points)), requested: make([]bool, len(points))}
+	return &PlanningRows{client: c, fullPassesLeft: *req.MaxStops, points: points, rows: make(SliceMatrix, len(points)), requested: make([]bool, len(points))}
 }
 
 func (m *PlanningRows) Leg(from, to int) routing.Leg {
@@ -46,6 +47,30 @@ func (m *PlanningRows) Leg(from, to int) routing.Leg {
 func (m *PlanningRows) Complete() bool { return len(m.pending) == 0 }
 
 func (m *PlanningRows) Fetch(ctx context.Context) error {
+	// Each complete pass advances every greedy profile by at least one
+	// stop (or exhausts it). After MaxStops such passes, a new source
+	// can only be the last stop of a route being reordered. Every other
+	// stop in that route already has a row: it led to its successor.
+	destinations := m.points
+	var columns []int
+	if m.fullPassesLeft == 0 {
+		for id, row := range m.rows {
+			if row != nil {
+				columns = append(columns, id)
+			}
+		}
+		// Include start to avoid a padded 1x1 request for two-stop walks.
+		if len(columns) >= 2 {
+			destinations = make([]routing.Point, len(columns))
+			for i, id := range columns {
+				destinations[i] = m.points[id]
+			}
+		} else {
+			columns = nil
+		}
+	} else {
+		m.fullPassesLeft--
+	}
 	for len(m.pending) > 0 {
 		ids := m.pending[:min(12, len(m.pending))]
 		sources := make([]routing.Point, len(ids))
@@ -56,10 +81,10 @@ func (m *PlanningRows) Fetch(ctx context.Context) error {
 		// Leave room for every source. Each destination occurs once per row.
 		width := 25 - len(ids)
 		// Avoid a final 1x1 call, which Mapbox pads to two billed cells.
-		chunks := (len(m.points) + width - 1) / width
+		chunks := (len(destinations) + width - 1) / width
 		for chunk := 0; chunk < chunks; chunk++ {
-			start := chunk * len(m.points) / chunks
-			targets := m.points[start : (chunk+1)*len(m.points)/chunks]
+			start := chunk * len(destinations) / chunks
+			targets := destinations[start : (chunk+1)*len(destinations)/chunks]
 			block, err := m.client.Between(ctx, sources, targets)
 			if err != nil {
 				return err
@@ -71,7 +96,13 @@ func (m *PlanningRows) Fetch(ctx context.Context) error {
 				if len(row) != len(targets) {
 					return fmt.Errorf("invalid Matrix columns")
 				}
-				copy(m.rows[ids[i]][start:], row)
+				if columns == nil {
+					copy(m.rows[ids[i]][start:], row)
+				} else {
+					for k, leg := range row {
+						m.rows[ids[i]][columns[start+k]] = leg
+					}
+				}
 			}
 		}
 		m.pending = m.pending[len(ids):]
