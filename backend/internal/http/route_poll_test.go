@@ -81,3 +81,67 @@ func TestRoutePollLimitsIndependent(t *testing.T) {
 	check("POST", 202)
 	check("POST", 429)
 }
+
+// Observe the handler entering its wait without depending on wall-clock sleeps.
+type observedPoll struct {
+	context.Context
+	entered chan struct{}
+}
+
+func (o observedPoll) Done() <-chan struct{} {
+	select {
+	case o.entered <- struct{}{}:
+	default:
+	}
+	return o.Context.Done()
+}
+
+func TestPollWakesOnFinishOrLostLease(t *testing.T) {
+	for _, status := range []int{200, 503, 202} {
+		id := strings.Repeat("b", 48)
+		job := storedRouteJob{ID: id}
+		store := &testRouteJobStore{claimed: true, job: &job}
+		j := &RouteJobs{store: store}
+		r := chi.NewRouter()
+		j.register(context.Background(), r, func(http.ResponseWriter, *http.Request) { t.Error("unexpected generation") })
+		defer j.Close()
+		worker, finish := context.WithCancel(context.Background())
+		defer finish()
+		entered := make(chan struct{}, 1)
+		j.active.Store(id, &routeProgress{observedPoll{worker, entered}, time.Now()})
+		w := httptest.NewRecorder()
+		returned := make(chan struct{})
+		go func() { defer close(returned); r.ServeHTTP(w, httptest.NewRequest("GET", "/v1/routes/jobs/"+id, nil)) }()
+		select {
+		case <-entered:
+		case <-time.After(time.Second):
+			t.Fatal("poll did not wait")
+		}
+		if status != 202 {
+			if err := store.Finish(worker, job, status, []byte("{}")); err != nil {
+				t.Fatal(err)
+			}
+		}
+		finish()
+		select {
+		case <-returned:
+		case <-time.After(time.Second):
+			t.Fatal("poll did not wake")
+		}
+		if w.Code != status || (status != 202 && w.Body.String() != "{}") || (status == 202 && w.Header().Get("Retry-After") != "1") {
+			t.Fatalf("status %d: %v", status, w)
+		}
+	}
+}
+
+func TestBoundedPollDoesNotCancelWorker(t *testing.T) {
+	j := &RouteJobs{}
+	worker, stop := context.WithCancel(context.Background())
+	defer stop()
+	j.active.Store("a", &routeProgress{worker, time.Now()})
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if j.waitForResult(context.Background(), "other", time.Second) || !j.waitForResult(ctx, "a", time.Second) || !j.waitForResult(context.Background(), "a", time.Millisecond) || worker.Err() != nil {
+		t.Fatal("wrong poll scope")
+	}
+}
