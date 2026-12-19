@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -32,12 +33,12 @@ func TestAdaptiveRoutePoll(t *testing.T) {
 	}
 	check(202, "3")
 	ctx := requestlog.WithTimings(context.Background())
-	j.active.Store(id, &routeProgress{ctx, time.Now()})
+	j.active.Store(id, &routeProgress{ctx: ctx, start: time.Now()})
 	for _, tc := range []struct{ stage, delay string }{{"catalog", "2"}, {"matrix", "2"}, {"planner", "1"}, {"directions", "1"}, {"persist", "1"}} {
 		requestlog.SetStage(ctx, tc.stage)
 		check(202, tc.delay)
 	}
-	j.active.Store(id, &routeProgress{ctx, time.Now().Add(-time.Minute)})
+	j.active.Store(id, &routeProgress{ctx: ctx, start: time.Now().Add(-time.Minute)})
 	check(202, "5")
 	if err := store.Finish(ctx, *store.job, 200, []byte("{}")); err != nil {
 		t.Fatal(err)
@@ -108,7 +109,7 @@ func TestPollWakesOnFinishOrLostLease(t *testing.T) {
 		worker, finish := context.WithCancel(context.Background())
 		defer finish()
 		entered := make(chan struct{}, 1)
-		j.active.Store(id, &routeProgress{observedPoll{worker, entered}, time.Now()})
+		j.active.Store(id, &routeProgress{ctx: observedPoll{worker, entered}, start: time.Now()})
 		w := httptest.NewRecorder()
 		returned := make(chan struct{})
 		go func() { defer close(returned); r.ServeHTTP(w, httptest.NewRequest("GET", "/v1/routes/jobs/"+id, nil)) }()
@@ -138,10 +139,114 @@ func TestBoundedPollDoesNotCancelWorker(t *testing.T) {
 	j := &RouteJobs{}
 	worker, stop := context.WithCancel(context.Background())
 	defer stop()
-	j.active.Store("a", &routeProgress{worker, time.Now()})
+	j.active.Store("a", &routeProgress{ctx: worker, start: time.Now()})
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if j.waitForResult(context.Background(), "other", time.Second) || !j.waitForResult(ctx, "a", time.Second) || !j.waitForResult(context.Background(), "a", time.Millisecond) || worker.Err() != nil {
+	_, other := j.waitForResult(context.Background(), "other", time.Second)
+	_, cancelled := j.waitForResult(ctx, "a", time.Second)
+	_, bounded := j.waitForResult(context.Background(), "a", time.Millisecond)
+	if other || !cancelled || !bounded || worker.Err() != nil {
 		t.Fatal("wrong poll scope")
+	}
+}
+
+type deliveryStore struct {
+	*testRouteJobStore
+	writing chan struct{}
+	commit  chan struct{}
+	fail    bool
+	reads   atomic.Int32
+}
+
+func (s *deliveryStore) Finish(ctx context.Context, job storedRouteJob, status int, body []byte) error {
+	close(s.writing)
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-s.commit:
+	}
+	if s.fail {
+		return errJobLease
+	}
+	return s.testRouteJobStore.Finish(ctx, job, status, body)
+}
+
+func (s *deliveryStore) Get(ctx context.Context, id string) (storedRouteJob, error) {
+	s.reads.Add(1)
+	return s.testRouteJobStore.Get(ctx, id)
+}
+
+func TestRouteJobCommittedDelivery(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		status int
+		fail   bool
+	}{{"success", 200, false}, {"error", 503, false}, {"fenced", 200, true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			id := strings.Repeat("c", 48)
+			store := &deliveryStore{testRouteJobStore: &testRouteJobStore{job: &storedRouteJob{ID: id}}, writing: make(chan struct{}), commit: make(chan struct{}), fail: tc.fail}
+			manager := &RouteJobs{store: store}
+			r := chi.NewRouter()
+			manager.register(context.Background(), r, func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(tc.status)
+				_, _ = w.Write([]byte(`{"test":1}`))
+			})
+			defer manager.Close()
+			select {
+			case <-store.writing:
+			case <-time.After(time.Second):
+				t.Fatal("worker never reached Finish")
+			}
+			poll := func(ctx context.Context) *httptest.ResponseRecorder {
+				w := httptest.NewRecorder()
+				r.ServeHTTP(w, httptest.NewRequest("GET", "/v1/routes/jobs/"+id, nil).WithContext(ctx))
+				return w
+			}
+			replies := make(chan *httptest.ResponseRecorder, 2)
+			for i := 0; i < 2; i++ {
+				entered := make(chan struct{}, 1)
+				go func() { replies <- poll(observedPoll{context.Background(), entered}) }()
+				select {
+				case <-entered:
+				case <-time.After(time.Second):
+					t.Fatal("not waiting")
+				}
+			}
+			select {
+			case <-replies:
+				t.Fatal("delivered before commit")
+			default:
+			}
+			close(store.commit)
+			check := func(w *httptest.ResponseRecorder) {
+				t.Helper()
+				if tc.fail {
+					if w.Code != 202 || strings.Contains(w.Body.String(), "test") {
+						t.Fatal("uncommitted response", w)
+					}
+				} else if w.Code != tc.status || w.Body.String() != `{"test":1}` {
+					t.Fatal(w)
+				}
+			}
+			for i := 0; i < 2; i++ {
+				select {
+				case w := <-replies:
+					check(w)
+				case <-time.After(time.Second):
+					t.Fatal("poll stuck")
+				}
+			}
+			var expected int32
+			if tc.fail {
+				expected = 2
+			}
+			if store.reads.Load() != expected {
+				t.Fatalf("held GET reads: %d", store.reads.Load())
+			}
+			check(poll(context.Background()))
+			if store.reads.Load() != expected+1 {
+				t.Fatal("later GET bypassed storage")
+			}
+		})
 	}
 }
