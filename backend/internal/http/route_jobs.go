@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -25,7 +26,7 @@ type RouteJobs struct {
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
 	wake   chan struct{}
-	active sync.Map // job ID -> *routeProgress, hints only; PostgreSQL owns the result
+	active sync.Map // job ID -> *routeProgress, in-flight handoff only
 }
 
 func NewPostgresRouteJobs(pool *pgxpool.Pool) *RouteJobs {
@@ -41,6 +42,26 @@ func (j *RouteJobs) register(parent context.Context, r chi.Router, generate http
 	ctx, cancel := context.WithCancel(parent)
 	j.cancel = cancel
 	j.wake = make(chan struct{}, 2)
+	// Enqueue also removes expired rows before checking capacity.
+	j.wg.Add(1)
+	go func() {
+		defer j.wg.Done()
+		ticker := time.NewTicker(time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				dbctx, done := jobDBContext(ctx)
+				err := j.store.Cleanup(dbctx)
+				done()
+				if err != nil && ctx.Err() == nil {
+					slog.Warn("route job cleanup failed")
+				}
+			}
+		}
+	}()
 	for i := 0; i < 2; i++ {
 		j.wg.Add(1)
 		go func() { defer j.wg.Done(); j.worker(ctx, generate) }()
@@ -93,13 +114,18 @@ func (j *RouteJobs) register(parent context.Context, r chi.Router, generate http
 		id := chi.URLParam(req, "job_id")
 		// The mobile GET has a 10s timeout. Reserve 5s for the DB and
 		// 2s for transport. Never hold a connection during the wait.
-		waited := j.waitForResult(req.Context(), id, 3*time.Second)
+		job, waited := j.waitForResult(req.Context(), id, 3*time.Second)
 		if req.Context().Err() != nil {
 			return
 		}
-		dbctx, done := jobDBContext(req.Context())
-		job, err := j.store.Get(dbctx, id)
-		done()
+		var err error
+		if !job.Done {
+			dbctx, done := jobDBContext(req.Context())
+			job, err = j.store.Get(dbctx, id)
+			done()
+		} else {
+			requestlog.SetStage(req.Context(), "route_result_handoff")
+		}
 		if errors.Is(err, errJobMissing) {
 			Error(w, 404, "not_found", "Расчёт не найден или истёк")
 			return
@@ -130,12 +156,6 @@ func (j *RouteJobs) worker(ctx context.Context, generate http.HandlerFunc) {
 			return
 		}
 		dbctx, cancel := jobDBContext(ctx)
-		err := j.store.Cleanup(dbctx)
-		cancel()
-		if err != nil && ctx.Err() == nil {
-			slog.Warn("route job cleanup failed")
-		}
-		dbctx, cancel = jobDBContext(ctx)
 		job, err := j.store.Claim(dbctx)
 		cancel()
 		if err == nil {
@@ -155,29 +175,35 @@ func (j *RouteJobs) worker(ctx context.Context, generate http.HandlerFunc) {
 }
 
 type routeProgress struct {
-	ctx   context.Context
-	start time.Time
+	ctx       context.Context
+	start     time.Time
+	committed atomic.Pointer[storedRouteJob]
 }
 
 // The worker cancels its context after Finish, or when it loses its lease.
-// Either signal means re-read PostgreSQL, never infer success from the wakeup.
-func (j *RouteJobs) waitForResult(ctx context.Context, id string, limit time.Duration) bool {
+// Cancellation alone is never proof of a commit. Fall back to the store unless
+// this exact worker published a successful, generation-fenced Finish.
+func (j *RouteJobs) waitForResult(ctx context.Context, id string, limit time.Duration) (storedRouteJob, bool) {
 	value, ok := j.active.Load(id)
 	if !ok {
-		return false
+		return storedRouteJob{}, false
 	}
-	done := value.(*routeProgress).ctx.Done()
+	progress := value.(*routeProgress)
+	done := progress.ctx.Done()
 	if done == nil {
-		return false
+		return storedRouteJob{}, false
 	}
 	timer := time.NewTimer(limit)
 	defer timer.Stop()
 	select {
 	case <-ctx.Done():
 	case <-done:
+		if result := progress.committed.Load(); result != nil {
+			return *result, true
+		}
 	case <-timer.C:
 	}
-	return true
+	return storedRouteJob{}, true
 }
 
 // A queued job or one running on another instance has no local timing hint.
@@ -201,7 +227,7 @@ func (j *RouteJobs) pollDelay(id string) string {
 func (j *RouteJobs) execute(parent context.Context, job storedRouteJob, generate http.HandlerFunc) {
 	ctx, cancel := context.WithCancel(requestlog.WithTimings(parent))
 	defer cancel()
-	progress := &routeProgress{ctx, time.Now()}
+	progress := &routeProgress{ctx: ctx, start: time.Now()}
 	j.active.Store(job.ID, progress)
 	defer j.active.CompareAndDelete(job.ID, progress)
 	heartDone := make(chan struct{})
@@ -249,7 +275,14 @@ func (j *RouteJobs) execute(parent context.Context, job storedRouteJob, generate
 		if err != nil {
 			slog.Warn("route job result persistence failed")
 		} else {
+			// Finish has committed. The writer is no longer modified. Detach
+			// before waking waiters so later GETs always consult PostgreSQL.
+			j.active.CompareAndDelete(job.ID, progress)
+			progress.committed.Store(&storedRouteJob{ID: job.ID, Done: true, Status: status, Body: result.body.Bytes()})
+			cancel()
+			<-heartDone
 			slog.Info("route job completed", "status", status, "duration_ms", time.Since(progress.start).Milliseconds(), "stages_ms", requestlog.StageMillis(ctx))
+			return
 		}
 	}
 	cancel()
