@@ -83,8 +83,8 @@ func TestMapboxMatrixBatching(t *testing.T) {
 		if _, err := client.Matrix(context.Background(), points); err != nil {
 			t.Fatal(err)
 		}
-		if calls != coldCalls {
-			t.Fatal("warm matrix fetched again")
+		if calls != 2*coldCalls || elements != 2*coldElements {
+			t.Fatal("repeat must fetch every block")
 		}
 		if n > 25 {
 			moved := append([]Point(nil), points...)
@@ -94,19 +94,12 @@ func TestMapboxMatrixBatching(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			t.Logf("n=%d cold=%d/%d moved=%d/%d", n, coldCalls, coldElements, calls-coldCalls, elements-coldElements)
-			if coldElements > n*n {
-				t.Errorf("n=%d repeated cells: %d", n, coldElements)
-			}
-			if n == 61 && (coldCalls > 19 || calls-coldCalls > 6 || elements-coldElements > 120) {
-				t.Error("61-point request budget exceeded")
-			}
-			if elements-coldElements != 2*(n-1) {
-				t.Fatalf("n=%d: fetched %d elements after moving start", n, elements-coldElements)
+			if coldElements > n*n || (n == 61 && coldCalls > 19) || calls != 3*coldCalls || elements != 3*coldElements {
+				t.Fatalf("unexpected batching n=%d calls=%d elements=%d", n, calls, elements)
 			}
 			afterMove := calls
 			again, err := client.Matrix(context.Background(), moved)
-			if err != nil || calls != afterMove {
+			if err != nil || calls != afterMove+coldCalls {
 				t.Fatalf("repeat after move: %v, extra requests %d", err, calls-afterMove)
 			}
 			for i, from := range moved {
@@ -124,9 +117,7 @@ func TestMapboxMatrixBatching(t *testing.T) {
 					}
 				}
 			}
-			if calls-coldCalls >= coldCalls {
-				t.Fatal("moving start refetched unchanged blocks")
-			}
+
 		}
 		for i := range points {
 			for j := range points {
@@ -225,7 +216,7 @@ func TestMapboxDirectionsChunks(t *testing.T) {
 	}
 }
 
-func TestMovedStartFailureDoesNotPublishPartialMatrix(t *testing.T) {
+func TestMatrixRetryRefetchesAllBlocks(t *testing.T) {
 	calls := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls++
@@ -238,26 +229,20 @@ func TestMovedStartFailureDoesNotPublishPartialMatrix(t *testing.T) {
 	defer server.Close()
 	c := testMapbox(server)
 	points := make([]Point, 26)
-	cached := make(Matrix, 25)
-	for i := range cached {
-		points[i+1].Lon = float64(i + 1)
-		cached[i] = make([]Leg, 25)
+	for i := range points {
+		points[i].Lon = float64(i)
 	}
-	c.matrixCache.put("walking", points[1:], points[1:], cached)
 	ctx := context.Background()
 	if m, err := c.Matrix(ctx, points); m != nil || !errors.Is(err, ErrRateLimited) || calls != 2 {
 		t.Fatalf("partial response: %v %v calls=%d", m, err, calls)
 	}
-	if _, ok := c.matrixCache.get("walking", points, points); ok {
-		t.Fatal("failed matrix cached")
-	}
 	m, err := c.Matrix(ctx, points)
-	if err != nil || calls != 5 || !m[0][0].Reachable || m[0][1].Reachable || m[1][0].Reachable {
+	if err != nil || calls != 8 || len(m) != 26 || m[0][1].Reachable || m[1][0].Reachable {
 		t.Fatalf("recovery: err=%v calls=%d", err, calls)
 	}
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()
 	if _, err := c.Matrix(cancelled, points); !errors.Is(err, context.Canceled) {
-		t.Fatalf("cached matrix ignored cancellation: %v", err)
+		t.Fatalf("matrix ignored cancellation: %v", err)
 	}
 }

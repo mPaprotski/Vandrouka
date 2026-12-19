@@ -70,13 +70,13 @@ func candidateFixture() (*catalogStub, planner.Request, routing.Matrix) {
 	req.Categories = []string{"museums", "parks"}
 	cost := int64(250)
 	req.MaxTicketCostMinor = &cost
-	m := make(routing.Matrix, 5)
+	m := make(routing.Matrix, 4)
 	for i := range m {
-		m[i] = make([]routing.Leg, 5)
+		m[i] = make([]routing.Leg, 4)
 	}
 	m[0][1] = routing.Leg{Reachable: true, Seconds: 360, Kilometers: 0.5}
 	m[0][2] = routing.Leg{Reachable: true, Seconds: 1200, Kilometers: 2}
-	m[0][3] = routing.Leg{Reachable: true}
+
 	m[1][2] = routing.Leg{Reachable: true, Seconds: 240, Kilometers: 0.25}
 	m[2][1] = routing.Leg{Reachable: true, Seconds: 900, Kilometers: 1.5}
 	return catalog, req, m
@@ -90,7 +90,7 @@ func TestGenerateCandidatesDirectedMatrixAndConstraints(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if router.calls != 1 || engine.calls != 1 || !engine.optimize || len(router.points) != 5 {
+	if router.calls != 1 || engine.calls != 1 || !engine.optimize || len(router.points) != 4 || result.Prepared.MatrixIndices[40] != 0 || result.Prepared.MatrixIndices[90] != 3 {
 		t.Fatal("one shared matrix and optimized PlanVariants expected")
 	}
 	for i, p := range result.Prepared.Places {
@@ -196,7 +196,7 @@ func TestGenerateCandidatesPace(t *testing.T) {
 	}
 }
 func TestGenerateCandidatesRejectsBrokenMatrix(t *testing.T) {
-	for _, matrix := range []routing.Matrix{nil, {{{Reachable: true}}}, make(routing.Matrix, 5)} {
+	for _, matrix := range []routing.Matrix{nil, {{{Reachable: true}}}, make(routing.Matrix, 4)} {
 		catalog, req, _ := candidateFixture()
 		router := &matrixRouter{matrix: matrix}
 		engine := &engineSpy{}
@@ -204,5 +204,15 @@ func TestGenerateCandidatesRejectsBrokenMatrix(t *testing.T) {
 		if !errors.Is(err, routes.ErrRoutingUnavailable) || engine.calls != 0 {
 			t.Fatal("incomplete matrix must not become an empty successful route", err)
 		}
+	}
+}
+
+func TestNoPossibleVisitsSkipsMatrix(t *testing.T) {
+	c, r, _ := candidateFixture()
+	r.BudgetMinutes = 9
+	router := &matrixRouter{}
+	got, err := routes.NewService(c, routes.WithMatrixBuilder(planner.NewRouterMatrixBuilder(router))).GenerateCandidates(context.Background(), "minsk", r)
+	if err != nil || router.calls != 0 || !got.Prepared.Empty() || len(got.Prepared.Cards) != 0 || len(got.Prepared.MatrixIndices) != 0 {
+		t.Fatalf("calls=%d result=%+v err=%v", router.calls, got, err)
 	}
 }

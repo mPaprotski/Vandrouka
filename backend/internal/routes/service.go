@@ -81,7 +81,7 @@ type Candidates struct {
 // GenerateCandidates builds one directed matrix, shared by all six candidates,
 // and enables the existing optimization/deduplication in PlanVariants.
 func (s *Service) GenerateCandidates(ctx context.Context, citySlug string, request planner.Request) (Candidates, error) {
-	prepared, err := s.Prepare(ctx, citySlug, request)
+	prepared, err := s.prepareGeneration(ctx, citySlug, request)
 	if err != nil {
 		return Candidates{}, err
 	}
@@ -243,4 +243,23 @@ func cloneCard(card places.Place) places.Place {
 	card.Prices = append([]places.Price(nil), card.Prices...)
 	card.Links = append([]places.Link(nil), card.Links...)
 	return card
+}
+
+func (s *Service) prepareGeneration(ctx context.Context, city string, req planner.Request) (Prepared, error) {
+	p, err := s.Prepare(ctx, city, req)
+	if err != nil {
+		return Prepared{}, err
+	}
+	kept := p.Places[:0]
+	for _, place := range p.Places {
+		if !planner.MayVisit(p.Request, place) {
+			delete(p.Cards, place.ID)
+			delete(p.MatrixIndices, place.ID)
+			continue
+		}
+		kept = append(kept, place)
+		p.MatrixIndices[place.ID] = len(kept)
+	}
+	p.Places = kept
+	return p, nil
 }

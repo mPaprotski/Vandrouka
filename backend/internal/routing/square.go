@@ -7,15 +7,6 @@ func (c *MapboxClient) square(ctx context.Context, points []Point) (Matrix, erro
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	profile := mapboxProfile(ctx)
-	if full, ok := c.matrixCache.get(profile, points, points); ok {
-		return full, nil
-	}
-	// The planner puts the user's position first. Reuse all directed legs
-	// between places even if the start changes or places are reordered.
-	if places, ok := c.matrixCache.get(profile, points[1:], points[1:]); ok {
-		return c.withStart(ctx, points, places)
-	}
 	result := make(Matrix, len(points))
 	for i := range result {
 		result[i] = make([]Leg, len(points))
@@ -53,36 +44,5 @@ func (c *MapboxClient) square(ctx context.Context, points []Point) (Matrix, erro
 			}
 		}
 	}
-	return result, nil
-}
-
-// A single start leaves room for 24 places. Balance the batches so
-// a final 1x1 request never needs an extra billable destination.
-func (c *MapboxClient) withStart(ctx context.Context, points []Point, places Matrix) (Matrix, error) {
-	start := points[:1]
-	result := make(Matrix, len(points))
-	result[0] = make([]Leg, len(points))
-	result[0][0] = Leg{Reachable: true}
-	for i, row := range places {
-		result[i+1] = make([]Leg, len(points))
-		copy(result[i+1][1:], row)
-	}
-	batches := (len(places) + 23) / 24
-	for i := 0; i < batches; i++ {
-		a, b := 1+i*len(places)/batches, 1+(i+1)*len(places)/batches
-		out, err := c.block(ctx, start, points[a:b])
-		if err != nil {
-			return nil, err
-		}
-		copy(result[0][a:b], out[0])
-		back, err := c.block(ctx, points[a:b], start)
-		if err != nil {
-			return nil, err
-		}
-		for k, row := range back {
-			result[a+k][0] = row[0]
-		}
-	}
-	c.matrixCache.put(mapboxProfile(ctx), start, start, Matrix{result[0][:1]})
 	return result, nil
 }
