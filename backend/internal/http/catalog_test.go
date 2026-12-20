@@ -45,6 +45,21 @@ func TestCatalogIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	catalog := store.NewCatalog(pool)
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, "INSERT INTO cities(slug,name,center_lat,center_lon) VALUES ('empty-route-city','Empty',0,0)"); err != nil {
+		t.Fatal(err)
+	}
+	found, none, err := store.NewCatalog(tx).RouteCatalog(ctx, "empty-route-city")
+	if err != nil || len(found) != 1 || found[0].Slug != "empty-route-city" || len(none) != 0 {
+		t.Fatalf("empty city %v: %v", found, err)
+	}
+	if err := tx.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
 	cities, cards, err := catalog.RouteCatalog(ctx, "minsk")
 	if err != nil || len(cities) != 1 || cities[0].Slug != "minsk" || cities[0].Timezone != "Europe/Minsk" {
 		t.Fatalf("route city %v: %v", cities, err)

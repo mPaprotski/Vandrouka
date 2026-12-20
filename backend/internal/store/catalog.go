@@ -94,9 +94,12 @@ const placeSelect = placeIdentity + "COALESCE(p.summary,'')" + placeMetrics + "p
 const routePlaceSelect = placeIdentity + "''::text" + placeMetrics + "NULL::jsonb," + planningData + ",'[]'::jsonb" + placeFrom
 
 func scanPlace(row pgx.Row) (places.Place, error) {
+	return scanCard(row, nil)
+}
+func scanCard(row pgx.Row, prefix []any) (places.Place, error) {
 	var p places.Place
 	var categories, hours, exceptions, prices, links []byte
-	err := row.Scan(&p.ID, &p.Slug, &p.City, &p.Name, &p.Summary, &p.Lat, &p.Lon, &p.Importance, &p.MustSee, &p.VisitMinutes, &p.HoursKnown, &p.PriceKnown, &p.VerifiedAt, &p.UpdatedAt, &p.Editorial, &categories, &hours, &exceptions, &prices, &links)
+	err := row.Scan(append(prefix, &p.ID, &p.Slug, &p.City, &p.Name, &p.Summary, &p.Lat, &p.Lon, &p.Importance, &p.MustSee, &p.VisitMinutes, &p.HoursKnown, &p.PriceKnown, &p.VerifiedAt, &p.UpdatedAt, &p.Editorial, &categories, &hours, &exceptions, &prices, &links)...)
 	if err != nil {
 		return p, err
 	}
@@ -111,26 +114,38 @@ func scanPlace(row pgx.Row) (places.Place, error) {
 	return p, nil
 }
 
-// RouteCatalog sends both reads together, without a separate cityExists
-// round trip. A missing city and a city with no active places stay distinct.
+// Keep empty cities in the same snapshot. Exec avoids preparing on cold connections.
+const routeCatalogSQL = "SELECT city.id,city.slug,city.name,city.center_lat,city.center_lon,city.timezone,card.* FROM cities city LEFT JOIN LATERAL (" +
+	routePlaceSelect + "WHERE c.id=city.id AND p.is_active) card(id,slug,city_slug) ON true WHERE city.slug=$1 ORDER BY card.importance DESC,card.slug"
+
 func (s *Catalog) RouteCatalog(ctx context.Context, slug string) ([]places.City, []places.Place, error) {
-	var batch pgx.Batch
-	var cities []places.City
-	var cards []places.Place
-	batch.Queue("SELECT id,slug,name,center_lat,center_lon,timezone FROM cities WHERE slug=$1", slug).Query(func(rows pgx.Rows) error {
-		var err error
-		cities, err = scanCities(rows)
-		return err
-	})
-	batch.Queue(routePlaceSelect+"WHERE c.slug=$1 AND p.is_active ORDER BY p.importance DESC,p.slug", slug).Query(func(rows pgx.Rows) error {
-		var err error
-		cards, err = scanPlaces(rows)
-		return err
-	})
-	if err := s.pool.SendBatch(ctx, &batch).Close(); err != nil {
+	rows, err := s.pool.Query(ctx, routeCatalogSQL, pgx.QueryExecModeExec, slug)
+	if err != nil {
 		return nil, nil, err
 	}
-	return cities, cards, nil
+	defer rows.Close()
+	var city places.City
+	prefix := []any{&city.ID, &city.Slug, &city.Name, &city.CenterLat, &city.CenterLon, &city.Timezone}
+	var cities []places.City
+	var cards []places.Place
+	for rows.Next() {
+		values := rows.RawValues()
+		if values[len(prefix)] == nil {
+			if err := rows.Scan(append(prefix, make([]any, len(values)-len(prefix))...)...); err != nil {
+				return nil, nil, err
+			}
+		} else {
+			card, err := scanCard(rows, prefix)
+			if err != nil {
+				return nil, nil, err
+			}
+			cards = append(cards, card)
+		}
+		if len(cities) == 0 {
+			cities = append(cities, city)
+		}
+	}
+	return cities, cards, rows.Err()
 }
 
 // ListActivePlaces supplies the complete active city catalog to route services.

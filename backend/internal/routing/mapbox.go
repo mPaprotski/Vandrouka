@@ -36,6 +36,8 @@ type MapboxClient struct {
 	// Ring of admission times shared by Matrix and Directions. No route data.
 	starts []time.Time
 	cursor int
+	once   sync.Once
+	warm   func(context.Context)
 }
 
 func NewMapboxClient(baseURL, token string, timeout time.Duration) *MapboxClient {
@@ -55,7 +57,11 @@ func NewMapboxClient(baseURL, token string, timeout time.Duration) *MapboxClient
 		tr.TLSClientConfig.ClientSessionCache = tls.NewLRUClientSessionCache(8)
 		client.Transport = tr
 	}
-	return &MapboxClient{baseURL: strings.TrimRight(baseURL, "/"), token: strings.TrimSpace(token), http: client, interval: 40 * time.Millisecond, starts: make([]time.Time, 56)}
+	c := &MapboxClient{baseURL: strings.TrimRight(baseURL, "/"), token: strings.TrimSpace(token), http: client, interval: 40 * time.Millisecond, starts: make([]time.Time, 56)}
+	if tr, ok := client.Transport.(*http.Transport); ok {
+		c.enablePreconnect(tr)
+	}
+	return c
 }
 func (c *MapboxClient) wait(ctx context.Context) error {
 	for {

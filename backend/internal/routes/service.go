@@ -186,6 +186,9 @@ func (s *Service) Prepare(ctx context.Context, citySlug string, request planner.
 	if s == nil || s.catalog == nil {
 		return Prepared{}, fmt.Errorf("route catalog is not configured")
 	}
+	if warmer, ok := s.directions.(interface{ Preconnect(context.Context) }); ok {
+		warmer.Preconnect(ctx)
+	}
 	requestlog.SetStage(ctx, "catalog")
 	var cities []places.City
 	var cards []places.Place
