@@ -78,14 +78,20 @@ func (s *Catalog) ListCategories(ctx context.Context, city string) ([]places.Cat
 }
 
 // Correlated aggregates avoid multiplying related rows and provide a consistent snapshot.
-const placeSelect = `SELECT p.id,p.slug,c.slug,p.name,COALESCE(p.summary,''),p.lat,p.lon,
- p.importance,p.must_see,p.visit_minutes,p.hours_known,p.price_known,p.verified_at::text,p.updated_at,p.editorial,
+const placeIdentity = "SELECT p.id,p.slug,c.slug,p.name,"
+const placeMetrics = `,p.lat,p.lon,p.importance,p.must_see,p.visit_minutes,p.hours_known,p.price_known,p.verified_at::text,p.updated_at,`
+const planningData = `
  COALESCE((SELECT jsonb_agg(cat.slug ORDER BY cat.slug) FROM place_categories pc JOIN categories cat ON cat.id=pc.category_id WHERE pc.place_id=p.id),'[]'),
  COALESCE((SELECT jsonb_agg(jsonb_build_object('weekday',h.weekday,'open_time',to_char(h.open_time,'HH24:MI'),'close_time',CASE WHEN h.close_time='24:00'::time THEN '24:00' ELSE to_char(h.close_time,'HH24:MI') END) ORDER BY h.weekday,h.open_time) FROM opening_hours h WHERE h.place_id=p.id),'[]'),
  COALESCE((SELECT jsonb_agg(jsonb_build_object('date',e.date::text,'closed',e.is_closed,'open_time',to_char(e.open_time,'HH24:MI'),'close_time',CASE WHEN e.close_time='24:00'::time THEN '24:00' ELSE to_char(e.close_time,'HH24:MI') END,'note',COALESCE(e.note,'')) ORDER BY e.date) FROM opening_exceptions e WHERE e.place_id=p.id),'[]'),
- COALESCE((SELECT jsonb_agg(jsonb_build_object('kind',t.kind,'amount',t.amount,'currency',t.currency) ORDER BY t.kind) FROM ticket_prices t WHERE t.place_id=p.id),'[]'),
- COALESCE((SELECT jsonb_agg(jsonb_build_object('kind',l.kind,'url',l.url,'title',COALESCE(l.title,'')) ORDER BY l.id) FROM place_links l WHERE l.place_id=p.id),'[]')
- FROM places p JOIN cities c ON c.id=p.city_id `
+ COALESCE((SELECT jsonb_agg(jsonb_build_object('kind',t.kind,'amount',t.amount,'currency',t.currency) ORDER BY t.kind) FROM ticket_prices t WHERE t.place_id=p.id),'[]')`
+const placeFrom = " FROM places p JOIN cities c ON c.id=p.city_id "
+const placeSelect = placeIdentity + "COALESCE(p.summary,'')" + placeMetrics + "p.editorial," + planningData + `,
+ COALESCE((SELECT jsonb_agg(jsonb_build_object('kind',l.kind,'url',l.url,'title',COALESCE(l.title,'')) ORDER BY l.id) FROM place_links l WHERE l.place_id=p.id),'[]')` + placeFrom
+
+// Keep the scan layout identical but omit display-only content and the
+// per-place links subquery from the planning path.
+const routePlaceSelect = placeIdentity + "''::text" + placeMetrics + "NULL::jsonb," + planningData + ",'[]'::jsonb" + placeFrom
 
 func scanPlace(row pgx.Row) (places.Place, error) {
 	var p places.Place
@@ -116,7 +122,7 @@ func (s *Catalog) RouteCatalog(ctx context.Context, slug string) ([]places.City,
 		cities, err = scanCities(rows)
 		return err
 	})
-	batch.Queue(placeSelect+"WHERE c.slug=$1 AND p.is_active ORDER BY p.importance DESC,p.slug", slug).Query(func(rows pgx.Rows) error {
+	batch.Queue(routePlaceSelect+"WHERE c.slug=$1 AND p.is_active ORDER BY p.importance DESC,p.slug", slug).Query(func(rows pgx.Rows) error {
 		var err error
 		cards, err = scanPlaces(rows)
 		return err

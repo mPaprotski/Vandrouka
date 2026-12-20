@@ -2,6 +2,7 @@ package routing
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -41,7 +42,20 @@ func NewMapboxClient(baseURL, token string, timeout time.Duration) *MapboxClient
 	if baseURL == "" {
 		baseURL = "https://api.mapbox.com"
 	}
-	return &MapboxClient{baseURL: strings.TrimRight(baseURL, "/"), token: strings.TrimSpace(token), http: &http.Client{Timeout: timeout}, interval: 40 * time.Millisecond, starts: make([]time.Time, 56)}
+	// Two workers can each issue three concurrent Matrix requests. Retain
+	// the whole HTTP/1.1 burst and allow TLS resumption when the peer closes
+	// idle connections. Keep the default proxy and HTTP/2 negotiation.
+	client := &http.Client{Timeout: timeout}
+	if base, ok := http.DefaultTransport.(*http.Transport); ok {
+		tr := base.Clone()
+		tr.MaxIdleConnsPerHost = 6
+		if tr.TLSClientConfig == nil {
+			tr.TLSClientConfig = &tls.Config{}
+		}
+		tr.TLSClientConfig.ClientSessionCache = tls.NewLRUClientSessionCache(8)
+		client.Transport = tr
+	}
+	return &MapboxClient{baseURL: strings.TrimRight(baseURL, "/"), token: strings.TrimSpace(token), http: client, interval: 40 * time.Millisecond, starts: make([]time.Time, 56)}
 }
 func (c *MapboxClient) wait(ctx context.Context) error {
 	for {
@@ -110,9 +124,12 @@ func (c *MapboxClient) get(ctx context.Context, path string, q url.Values, outpu
 	default:
 		return fmt.Errorf("%w: Mapbox HTTP %d", ErrUnavailable, response.StatusCode)
 	}
-	if err := json.NewDecoder(io.LimitReader(response.Body, 16<<20)).Decode(output); err != nil {
+	body := io.LimitReader(response.Body, 16<<20)
+	if err := json.NewDecoder(body).Decode(output); err != nil {
 		return fmt.Errorf("%w: invalid Mapbox response", ErrUnavailable)
 	}
+	// Decode may stop before the final HTTP chunk, preventing reuse.
+	_, _ = io.Copy(io.Discard, body)
 	return nil
 }
 func coordinates(points []Point) string {

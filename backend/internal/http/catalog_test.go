@@ -50,8 +50,19 @@ func TestCatalogIntegration(t *testing.T) {
 		t.Fatalf("route city %v: %v", cities, err)
 	}
 	legacy, err := catalog.ListActivePlaces(ctx, "minsk")
-	if err != nil || len(cards) == 0 || !reflect.DeepEqual(cards, legacy) {
-		t.Fatalf("batched route catalog differs: %v", err)
+	if err != nil || len(cards) == 0 || len(cards) != len(legacy) {
+		t.Fatalf("route catalog count: %v", err)
+	}
+	for i := range legacy {
+		if !reflect.DeepEqual(planner.FromCatalogPlace(legacy[i]), planner.FromCatalogPlace(cards[i])) {
+			t.Fatalf("planner input changed for place %d", legacy[i].ID)
+		}
+		legacy[i].Editorial = nil
+		legacy[i].Summary = ""
+		legacy[i].Links = legacy[i].Links[:0]
+	}
+	if !reflect.DeepEqual(cards, legacy) {
+		t.Fatal("batched route catalog differs")
 	}
 	missing, empty, err := catalog.RouteCatalog(ctx, "missing-route-city")
 	if err != nil || len(missing) != 0 || len(empty) != 0 {
