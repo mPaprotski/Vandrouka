@@ -33,11 +33,12 @@ type RouteEvaluator interface {
 }
 
 type Service struct {
-	catalog    Catalog
-	matrix     planner.MatrixBuilder
-	engine     VariantPlanner
-	evaluator  RouteEvaluator
-	directions Directions
+	catalog            Catalog
+	matrix             planner.MatrixBuilder
+	engine             VariantPlanner
+	evaluator          RouteEvaluator
+	directions         Directions
+	parallelDirections bool
 }
 
 type Option func(*Service)
@@ -59,6 +60,11 @@ func WithRouteEvaluator(evaluator RouteEvaluator) Option {
 
 func WithDirections(directions Directions) Option {
 	return func(s *Service) { s.directions = directions }
+}
+
+// WithParallelDirections requires a concurrency-safe provider with shared rate limits.
+func WithParallelDirections(d Directions) Option {
+	return func(s *Service) { s.directions = d; s.parallelDirections = true }
 }
 
 func NewService(catalog Catalog, options ...Option) *Service {
@@ -181,9 +187,19 @@ func (s *Service) Prepare(ctx context.Context, citySlug string, request planner.
 		return Prepared{}, fmt.Errorf("route catalog is not configured")
 	}
 	requestlog.SetStage(ctx, "catalog")
-	cities, err := s.catalog.ListCities(ctx)
+	var cities []places.City
+	var cards []places.Place
+	var err error
+	loader, batched := s.catalog.(interface {
+		RouteCatalog(context.Context, string) ([]places.City, []places.Place, error)
+	})
+	if batched {
+		cities, cards, err = loader.RouteCatalog(ctx, citySlug)
+	} else {
+		cities, err = s.catalog.ListCities(ctx)
+	}
 	if err != nil {
-		return Prepared{}, fmt.Errorf("load route cities: %w", err)
+		return Prepared{}, fmt.Errorf("load route catalog: %w", err)
 	}
 	if err := ctx.Err(); err != nil {
 		return Prepared{}, err
@@ -215,7 +231,9 @@ func (s *Service) Prepare(ctx context.Context, citySlug string, request planner.
 	if err := ctx.Err(); err != nil {
 		return Prepared{}, err
 	}
-	cards, err := s.catalog.ListActivePlaces(ctx, citySlug)
+	if !batched {
+		cards, err = s.catalog.ListActivePlaces(ctx, citySlug)
+	}
 	if err != nil {
 		return Prepared{}, fmt.Errorf("load active route places: %w", err)
 	}

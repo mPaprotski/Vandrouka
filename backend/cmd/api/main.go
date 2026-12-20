@@ -102,7 +102,7 @@ func run() error {
 	}
 	catalog := store.NewCatalog(pool)
 	client := routing.NewMapboxClient(cfg.MapboxURL, cfg.MapboxAccessToken, 20*time.Second)
-	service := routes.NewService(catalog, routes.WithMatrixBuilder(planner.NewRouterMatrixBuilder(client)), routes.WithVariantPlanner(engine), routes.WithDirections(client))
+	service := routes.NewService(catalog, routes.WithMatrixBuilder(planner.NewRouterMatrixBuilder(client)), routes.WithVariantPlanner(engine), routes.WithParallelDirections(client))
 	r.Group(func(r chi.Router) {
 		r.Use(apihttp.CatalogResponses(10 * time.Second))
 		r.Get("/health", health(pool.Ping))

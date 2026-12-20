@@ -14,6 +14,7 @@ import (
 var ErrNotFound = errors.New("not found")
 
 type catalogQueries interface {
+	SendBatch(context.Context, *pgx.Batch) pgx.BatchResults
 	Query(context.Context, string, ...any) (pgx.Rows, error)
 	QueryRow(context.Context, string, ...any) pgx.Row
 }
@@ -27,6 +28,9 @@ func (s *Catalog) ListCities(ctx context.Context) ([]places.City, error) {
 	if err != nil {
 		return nil, err
 	}
+	return scanCities(rows)
+}
+func scanCities(rows pgx.Rows) ([]places.City, error) {
 	defer rows.Close()
 	result := []places.City{}
 	for rows.Next() {
@@ -101,6 +105,28 @@ func scanPlace(row pgx.Row) (places.Place, error) {
 	return p, nil
 }
 
+// RouteCatalog sends both reads together, without a separate cityExists
+// round trip. A missing city and a city with no active places stay distinct.
+func (s *Catalog) RouteCatalog(ctx context.Context, slug string) ([]places.City, []places.Place, error) {
+	var batch pgx.Batch
+	var cities []places.City
+	var cards []places.Place
+	batch.Queue("SELECT id,slug,name,center_lat,center_lon,timezone FROM cities WHERE slug=$1", slug).Query(func(rows pgx.Rows) error {
+		var err error
+		cities, err = scanCities(rows)
+		return err
+	})
+	batch.Queue(placeSelect+"WHERE c.slug=$1 AND p.is_active ORDER BY p.importance DESC,p.slug", slug).Query(func(rows pgx.Rows) error {
+		var err error
+		cards, err = scanPlaces(rows)
+		return err
+	})
+	if err := s.pool.SendBatch(ctx, &batch).Close(); err != nil {
+		return nil, nil, err
+	}
+	return cities, cards, nil
+}
+
 // ListActivePlaces supplies the complete active city catalog to route services.
 func (s *Catalog) ListActivePlaces(ctx context.Context, city string) ([]places.Place, error) {
 	return s.ListPlaces(ctx, city, "", "")
@@ -121,6 +147,9 @@ func (s *Catalog) ListPlaces(ctx context.Context, city, category, query string) 
 	if err != nil {
 		return nil, err
 	}
+	return scanPlaces(rows)
+}
+func scanPlaces(rows pgx.Rows) ([]places.Place, error) {
 	defer rows.Close()
 	result := []places.Place{}
 	for rows.Next() {

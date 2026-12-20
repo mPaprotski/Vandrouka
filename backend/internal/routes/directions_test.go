@@ -6,6 +6,7 @@ import (
 	"math"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/yourname/vandrouka/backend/internal/places"
 	"github.com/yourname/vandrouka/backend/internal/planner"
@@ -216,5 +217,86 @@ func TestGenerateMissingVerificationDependencyDoesNotCallMatrix(t *testing.T) {
 	_, err := routes.NewService(catalog, routes.WithMatrixBuilder(planner.NewRouterMatrixBuilder(router))).Generate(context.Background(), "minsk", req, true)
 	if err == nil || router.calls != 0 {
 		t.Fatal("missing Directions must fail before a billed Matrix call", err)
+	}
+}
+
+type directionsFunc func(context.Context, []routing.Point) (routing.Route, error)
+
+func (f directionsFunc) Route(ctx context.Context, p []routing.Point) (routing.Route, error) {
+	return f(ctx, p)
+}
+
+func TestParallelDirections(t *testing.T) {
+	for _, scenario := range []string{"reverse", "no route", "outage", "panic", "cancel"} {
+		t.Run(scenario, func(t *testing.T) {
+			catalog, req, m := candidateFixture()
+			req.BudgetMinutes = 60
+			engine := fixedCandidates{variants: []planner.Variant{
+				{Profile: planner.ProfileBestMatch, Route: planner.Route{Stops: []planner.Stop{{PlaceID: 70}}}},
+				{Profile: planner.ProfileMorePlaces, Route: planner.Route{Stops: []planner.Stop{{PlaceID: 20}}}},
+			}}
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			first, second := make(chan struct{}), make(chan struct{})
+			d := directionsFunc(func(ctx context.Context, p []routing.Point) (routing.Route, error) {
+				if p[1].Lat == 53.901 {
+					close(first)
+					if scenario == "outage" || scenario == "panic" || scenario == "cancel" {
+						<-ctx.Done()
+						return routing.Route{}, ctx.Err()
+					}
+					select {
+					case <-second:
+					case <-ctx.Done():
+						return routing.Route{}, ctx.Err()
+					}
+					return routing.Route{Legs: []routing.Leg{{Reachable: true, Seconds: 600, Kilometers: 2}}, Shapes: []string{"a"}}, nil
+				}
+				select {
+				case <-first:
+				case <-ctx.Done():
+					return routing.Route{}, ctx.Err()
+				}
+				defer close(second)
+				switch scenario {
+				case "no route":
+					return routing.Route{}, routing.ErrNoRoute
+				case "outage":
+					return routing.Route{}, routing.ErrRateLimited
+				case "panic":
+					panic("provider")
+				case "cancel":
+					cancel()
+					return routing.Route{}, ctx.Err()
+				}
+				return routing.Route{Legs: []routing.Leg{{Reachable: true, Seconds: 300, Kilometers: 0.5}}, Shapes: []string{"b"}}, nil
+			})
+			service := routes.NewService(catalog, routes.WithMatrixBuilder(planner.NewRouterMatrixBuilder(&matrixRouter{matrix: m})), routes.WithVariantPlanner(engine), routes.WithRouteEvaluator(planner.New()), routes.WithParallelDirections(d))
+			got, err := service.Generate(ctx, "minsk", req, true)
+			switch scenario {
+			case "outage", "panic":
+				if !errors.Is(err, routes.ErrRoutingUnavailable) || len(got.Variants) != 0 {
+					t.Fatal(err)
+				}
+			case "cancel":
+				if !errors.Is(err, context.Canceled) {
+					t.Fatal(err)
+				}
+			case "no route":
+				if err != nil || len(got.Variants) != 1 || got.Variants[0].Shapes[0] != "a" || len(got.Variants[0].Variant.Labels) != 0 {
+					t.Fatal(err)
+				}
+			default:
+				if err != nil || len(got.Variants) != 2 {
+					t.Fatal(err)
+				}
+				for i, id := range []int64{20, 70} {
+					v := got.Variants[i]
+					if v.Variant.Route.Stops[0].PlaceID != id || v.Shapes[0] != []string{"b", "a"}[i] || v.Matrix.Leg(0, got.Prepared.MatrixIndices[id]).Seconds != []float64{300, 600}[i] {
+						t.Fatal("mismatched result", v)
+					}
+				}
+			}
+		})
 	}
 }
