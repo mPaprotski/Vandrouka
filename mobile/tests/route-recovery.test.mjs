@@ -13,6 +13,7 @@ const result={seed:73,timezone:'Europe/Minsk',variants:[]};
 const signal=()=>new AbortController().signal;
 const response=(status,body,after)=>Response.json(body,{status,headers:after?{'Retry-After':String(after)}:{}});
 const accepted=()=>response(202,{job_id:id});
+const deferred=()=>response(202,{job_id:id},1);
 const success=()=>response(200,result);
 
 function setup(t){
@@ -45,7 +46,7 @@ function setup(t){
 
 test('restart after 202 reuses original request and job without another POST',async t=>{
  const {queue,calls,open,storage,advance}=setup(t);
- queue.push(accepted,success);
+ queue.push(deferred,success);
  const first=await open(storage(),async()=>{throw Error('process stopped');});
  await assert.rejects(first.run(input,signal()),/process stopped/);
  advance(6*60000); // Five minutes after submission does not imply expiry.
@@ -106,7 +107,7 @@ test('a rejected POST does not start polling or create a fake job',async t=>{
 
 test('owner and origin isolation, guest restart and expiry of abandoned jobs',async t=>{
  const {queue,open,storage,advance}=setup(t);
- queue.push(accepted,accepted);
+ queue.push(deferred,deferred);
  const stop=async()=>{throw Error('stop');};
  for(const owner of [1,null]){
    await assert.rejects((await open(storage(origin,owner),stop)).run(input,signal()),/stop/);
@@ -122,7 +123,7 @@ test('owner and origin isolation, guest restart and expiry of abandoned jobs',as
 
 test('explicit cancel interrupts a real timer and prevents recovery',async t=>{
  const {open,queue,calls}=setup(t);
- queue.push(accepted);
+ queue.push(deferred);
  const controller=new AbortController();
  const jobs=await open(undefined,null);
  const started=new Promise(resolve=>jobs.subscribe(()=>{if(jobs.snapshot().pending)resolve();}));
@@ -204,7 +205,7 @@ test('failed local commit leaves the job recoverable and does not navigate',asyn
 
 test('abandoning the screen aborts polling but leaves a saved job for later',async t=>{
  const {open,queue,calls}=setup(t);
- queue.push(accepted,success);
+ queue.push(deferred,success);
  const jobs=await open(undefined,null);
  const controller=new AbortController();
  const started=new Promise(resolve=>jobs.subscribe(()=>{if(jobs.snapshot().pending)resolve();}));
@@ -290,7 +291,8 @@ test('held GET delivers the durable result immediately without another poll',asy
  const jobs=await open(undefined,async ms=>{waits.push(ms);advance(ms);});
  let completed=0;
  await jobs.run(input,signal(),()=>{completed++;});
- assert.deepEqual(waits,[1000,1000]);
+ assert.deepEqual(waits,[1000]);
+ assert.equal(calls[1].at,calls[0].at);
  assert.deepEqual(calls.map(c=>c.method),['POST','GET','GET']);
  assert.equal(calls[2].at-calls[1].at,4000);
  assert.equal(completed,1);
@@ -328,4 +330,35 @@ test('abort during final write never navigates to an obsolete result',async()=>{
  let pushes=0;
  await assert.rejects(jobs.run(input,controller.signal,()=>pushes++),e=>e.kind==='cancelled');
  assert.equal(pushes,0);
+});
+
+test('first GET has no timer and starts only after the checkpoint is durable',async t=>{
+ const {open,queue,calls,storage}=setup(t);
+ const real=storage(),entered=Promise.withResolvers(),release=Promise.withResolvers();
+ const jobs=await open({...real,async write(state){
+  if(state.pending){entered.resolve();await release.promise;}
+  await real.write(state);
+ }},async()=>assert.fail('unexpected delay'));
+ queue.push(accepted,success);
+ const run=jobs.run(input,signal());
+ await entered.promise;
+ assert.deepEqual(calls.map(c=>c.method),['POST']);
+ release.resolve();
+ await run;
+ assert.deepEqual(calls.map(c=>[c.method,c.at-calls[0].at]),[['POST',0],['GET',0]]);
+});
+
+test('abort before immediate GET preserves checkpoint for a single resume',async t=>{
+ const {open,queue,calls,storage}=setup(t);
+ const real=storage(),controller=new AbortController();
+ const jobs=await open({...real,async write(state){
+  await real.write(state);
+  if(state.pending)controller.abort();
+ }});
+ queue.push(accepted,success);
+ await assert.rejects(jobs.run(input,controller.signal),e=>e.kind==='cancelled');
+ assert.equal(calls.length,1);
+ await (await open()).run(null,signal());
+ assert.deepEqual(calls.map(c=>c.method),['POST','GET']);
+ assert.equal(calls[1].at,calls[0].at);
 });

@@ -250,3 +250,80 @@ func TestRouteJobCommittedDelivery(t *testing.T) {
 		})
 	}
 }
+
+func TestEarlyPollJoinsClaim(t *testing.T) {
+	id := strings.Repeat("a", 48)
+	job := storedRouteJob{ID: id}
+	store := &deliveryStore{testRouteJobStore: &testRouteJobStore{job: &job, claimed: true}, writing: make(chan struct{}), commit: make(chan struct{})}
+	manager := &RouteJobs{store: store}
+	r := chi.NewRouter()
+	manager.register(context.Background(), r, func(http.ResponseWriter, *http.Request) { t.Error("unexpected generation") })
+	defer manager.Close()
+	manager.trackAdmission(id, time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	// The handler observes Done once while waiting for Claim and again
+	// while waiting for the committed result. No sleeps or DB probes.
+	entered := make(chan struct{}, 2)
+	req := httptest.NewRequest("GET", "/v1/routes/jobs/"+id, nil).WithContext(observedPoll{ctx, entered})
+	w := httptest.NewRecorder()
+	returned := make(chan struct{})
+	go func() { defer close(returned); r.ServeHTTP(w, req) }()
+	wait := func(ch <-chan struct{}) {
+		t.Helper()
+		select {
+		case <-ch:
+		case <-ctx.Done():
+			t.Fatal("poll did not advance")
+		}
+	}
+	wait(entered)
+	finished := make(chan struct{})
+	go func() {
+		defer close(finished)
+		manager.execute(ctx, job, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("{}")) })
+	}()
+	wait(store.writing)
+	wait(entered)
+	if _, ok := manager.starting.Load(id); ok {
+		t.Fatal("claim signal retained")
+	}
+	close(store.commit)
+	wait(returned)
+	wait(finished)
+	if w.Code != 200 || w.Body.String() != "{}" || store.reads.Load() != 0 {
+		t.Fatalf("early GET missed handoff: %v reads=%d", w, store.reads.Load())
+	}
+}
+
+func TestEarlyPollBoundaries(t *testing.T) {
+	j := &RouteJobs{}
+	j.trackAdmission("local", time.Second)
+	defer j.signalClaim("local")
+	if _, waited := j.waitForResult(context.Background(), "remote", time.Second); waited {
+		t.Fatal("unrelated poll blocked")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if job, waited := j.waitForResult(ctx, "local", time.Second); !waited || job.Done {
+		t.Fatal("cancelled poll")
+	}
+	if job, waited := j.waitForResult(context.Background(), "local", time.Millisecond); !waited || job.Done {
+		t.Fatal("poll budget")
+	}
+	if _, ok := j.starting.Load("local"); !ok {
+		t.Fatal("one GET cancelled other waiters")
+	}
+	j.trackAdmission("expired", time.Millisecond)
+	if job, waited := j.waitForResult(context.Background(), "expired", time.Second); job.Done || waited {
+		t.Fatal("expired admission did not fall back")
+	}
+	if _, ok := j.starting.Load("expired"); ok {
+		t.Fatal("expired signal retained")
+	}
+	j.active.Store("claimed", &routeProgress{ctx: context.Background()})
+	j.trackAdmission("claimed", time.Second)
+	if _, ok := j.starting.Load("claimed"); ok {
+		t.Fatal("missed earlier claim")
+	}
+}

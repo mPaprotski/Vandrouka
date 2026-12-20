@@ -77,7 +77,7 @@ export function createRouteJobs(service: Service, storage: Storage, sleep = paus
       const started = await service.startJob(input,{signal,timeoutMs:30000});
       check();
       const now = Date.now();
-      job = {request:input,id:started.id,started:now,nextPoll:now+(started.retryAfterMs??1000)};
+      job = {request:input,id:started.id,started:now,nextPoll:now+(started.retryAfterMs??0)};
       await save({...state,pending:job});
     }
     if (!job) throw expired();
