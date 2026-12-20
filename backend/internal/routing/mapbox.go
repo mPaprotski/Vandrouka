@@ -41,7 +41,7 @@ func NewMapboxClient(baseURL, token string, timeout time.Duration) *MapboxClient
 	if baseURL == "" {
 		baseURL = "https://api.mapbox.com"
 	}
-	return &MapboxClient{baseURL: strings.TrimRight(baseURL, "/"), token: strings.TrimSpace(token), http: &http.Client{Timeout: timeout}, interval: 80 * time.Millisecond, starts: make([]time.Time, 56)}
+	return &MapboxClient{baseURL: strings.TrimRight(baseURL, "/"), token: strings.TrimSpace(token), http: &http.Client{Timeout: timeout}, interval: 40 * time.Millisecond, starts: make([]time.Time, 56)}
 }
 func (c *MapboxClient) wait(ctx context.Context) error {
 	for {

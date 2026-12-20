@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 
+	"golang.org/x/sync/errgroup"
+
 	"github.com/yourname/vandrouka/backend/internal/routing"
 )
 
@@ -82,28 +84,49 @@ func (m *PlanningRows) Fetch(ctx context.Context) error {
 		width := 25 - len(ids)
 		// Avoid a final 1x1 call, which Mapbox pads to two billed cells.
 		chunks := (len(destinations) + width - 1) / width
+		// Each chunk owns disjoint destination columns. Keep the next
+		// planning pass behind the barrier, even on cancellation.
+		group, work := errgroup.WithContext(ctx)
+		group.SetLimit(3)
 		for chunk := 0; chunk < chunks; chunk++ {
 			start := chunk * len(destinations) / chunks
 			targets := destinations[start : (chunk+1)*len(destinations)/chunks]
-			block, err := m.client.Between(ctx, sources, targets)
-			if err != nil {
-				return err
-			}
-			if len(block) != len(ids) {
-				return fmt.Errorf("invalid Matrix rows")
-			}
-			for i, row := range block {
-				if len(row) != len(targets) {
-					return fmt.Errorf("invalid Matrix columns")
+			group.Go(func() (err error) {
+				defer func() {
+					if recover() != nil {
+						err = fmt.Errorf("Matrix provider panic")
+					}
+				}()
+				if err := work.Err(); err != nil {
+					return err
 				}
-				if columns == nil {
-					copy(m.rows[ids[i]][start:], row)
-				} else {
-					for k, leg := range row {
-						m.rows[ids[i]][columns[start+k]] = leg
+				block, err := m.client.Between(work, sources, targets)
+				if err != nil {
+					return err
+				}
+				if len(block) != len(ids) {
+					return fmt.Errorf("invalid Matrix rows")
+				}
+				for i, row := range block {
+					if len(row) != len(targets) {
+						return fmt.Errorf("invalid Matrix columns")
+					}
+					if columns == nil {
+						copy(m.rows[ids[i]][start:], row)
+					} else {
+						for k, leg := range row {
+							m.rows[ids[i]][columns[start+k]] = leg
+						}
 					}
 				}
-			}
+				return nil
+			})
+		}
+		if err := group.Wait(); err != nil {
+			return err
+		}
+		if err := ctx.Err(); err != nil {
+			return err
 		}
 		m.pending = m.pending[len(ids):]
 	}
