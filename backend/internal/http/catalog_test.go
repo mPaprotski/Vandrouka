@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -42,6 +43,19 @@ func TestCatalogIntegration(t *testing.T) {
 	// The checked-in catalog includes the GPX review dated 13 October.
 	if err := importer.Import(ctx, pool, "minsk", data, time.Date(2026, 10, 13, 12, 0, 0, 0, time.UTC)); err != nil {
 		t.Fatal(err)
+	}
+	catalog := store.NewCatalog(pool)
+	cities, cards, err := catalog.RouteCatalog(ctx, "minsk")
+	if err != nil || len(cities) != 1 || cities[0].Slug != "minsk" || cities[0].Timezone != "Europe/Minsk" {
+		t.Fatalf("route city %v: %v", cities, err)
+	}
+	legacy, err := catalog.ListActivePlaces(ctx, "minsk")
+	if err != nil || len(cards) == 0 || !reflect.DeepEqual(cards, legacy) {
+		t.Fatalf("batched route catalog differs: %v", err)
+	}
+	missing, empty, err := catalog.RouteCatalog(ctx, "missing-route-city")
+	if err != nil || len(missing) != 0 || len(empty) != 0 {
+		t.Fatalf("missing city: %v", err)
 	}
 	router := chi.NewRouter()
 	RegisterCatalog(router, store.NewCatalog(pool))

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/yourname/vandrouka/backend/internal/requestlog"
+	"golang.org/x/sync/errgroup"
 	"math"
 	"sort"
 
@@ -47,6 +48,14 @@ func (s *Service) Generate(ctx context.Context, citySlug string, request planner
 	if err != nil {
 		return Result{}, err
 	}
+	type check struct {
+		candidate planner.Variant
+		points    []routing.Point
+		order     []int64
+		path      routing.Route
+		ok        bool
+	}
+	checks := make([]check, 0, len(candidates.Variants))
 	for _, candidate := range candidates.Variants {
 		if err := ctx.Err(); err != nil {
 			return Result{}, err
@@ -67,17 +76,55 @@ func (s *Service) Generate(ctx context.Context, citySlug string, request planner
 			points = append(points, routing.Point{Lat: place.Location.Lat, Lon: place.Location.Lon})
 			order = append(order, stop.PlaceID)
 		}
-		requestlog.SetStage(ctx, "directions")
-		path, err := s.directions.Route(ctx, points)
-		if ctx.Err() != nil {
-			return Result{}, ctx.Err()
+		checks = append(checks, check{candidate: candidate, points: points, order: order})
+	}
+	// Keep provider responses indexed by candidate. Evaluation, tie-breaking
+	// and labeling stay sequential even if the second response arrives first.
+	requestlog.SetStage(ctx, "directions")
+	group, work := errgroup.WithContext(ctx)
+	limit := 1
+	if s.parallelDirections {
+		limit = 2
+	}
+	group.SetLimit(limit)
+	for i := range checks {
+		if work.Err() != nil {
+			break
 		}
-		if errors.Is(err, routing.ErrNoRoute) {
+		group.Go(func() (err error) {
+			// The HTTP recovery boundary cannot catch a panic on a worker goroutine.
+			defer func() {
+				if recover() != nil {
+					err = fmt.Errorf("%w: Directions panic", ErrRoutingUnavailable)
+				}
+			}()
+			if err := work.Err(); err != nil {
+				return err
+			}
+			path, err := s.directions.Route(work, checks[i].points)
+			if errors.Is(err, routing.ErrNoRoute) {
+				return nil
+			}
+			if err != nil {
+				return fmt.Errorf("%w: Directions: %w", ErrRoutingUnavailable, err)
+			}
+			checks[i].path = path
+			checks[i].ok = true
+			return nil
+		})
+	}
+	err = group.Wait()
+	if ctx.Err() != nil {
+		return Result{}, ctx.Err()
+	}
+	if err != nil {
+		return Result{}, err
+	}
+	for _, check := range checks {
+		if !check.ok {
 			continue
 		}
-		if err != nil {
-			return Result{}, fmt.Errorf("%w: Directions: %w", ErrRoutingUnavailable, err)
-		}
+		candidate, order, path := check.candidate, check.order, check.path
 		if len(path.Legs) != len(order) {
 			return Result{}, fmt.Errorf("%w: Directions leg count differs", ErrRoutingUnavailable)
 		}
