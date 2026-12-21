@@ -143,8 +143,10 @@ jobs:
           INSERT INTO ticket_prices(place_id,kind,amount) SELECT id,'adult',42 FROM places WHERE slug='national-art-museum';
           SQL
           go run ./cmd/migrate up
-          test "$(psql "$POSTGRES_DSN" -Atc "SELECT count(*) FROM places WHERE length(editorial->>'story') > 0")" = 2
-          test "$(psql "$POSTGRES_DSN" -Atc "SELECT count(*) FROM opening_hours WHERE close_time='24:00'")" = 7
+          test "$(psql "$POSTGRES_DSN" -Atc "SELECT count(*) FROM places WHERE length(editorial->>'story') > 0")" = 10
+          test "$(psql "$POSTGRES_DSN" -Atc "SELECT count(*) FROM opening_hours WHERE close_time='24:00'")" = 63
+          go run ./cmd/migrate down
+          test "$(psql "$POSTGRES_DSN" -Atc "SELECT count(*) FROM places")" = 2
           psql "$POSTGRES_DSN" -v ON_ERROR_STOP=1 -c "SELECT captured_at FROM visits LIMIT 0"
           go run ./cmd/migrate down
           test "$(psql "$POSTGRES_DSN" -Atc "SELECT count(*) FROM information_schema.columns WHERE table_name='visits' AND column_name='captured_at'")" = 0
@@ -201,7 +203,7 @@ jobs:
           diff -u "$RUNNER_TEMP/places-before.txt" "$RUNNER_TEMP/places-after.txt"
           expected=$(find "$RUNNER_TEMP/test-data/places/minsk" -name '*.yaml' | wc -l)
           actual=$(psql "$POSTGRES_DSN" -Atc 'SELECT count(*) FROM places WHERE is_active')
-          test "$actual" -eq "$expected"
+          test "$actual" -eq "$((expected + 8))" # Districts added by migration 33
 
   catalog:
     name: Test catalog and API contract

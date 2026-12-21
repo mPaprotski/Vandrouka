@@ -634,5 +634,93 @@
         "title": "Википедия"
       }
     ]
+  },
+  "minsk/trostenets-gates": {
+    "address": "Минск, Шабаны, улица Селицкого",
+    "summary": "Скульптурная композиция у входа в мемориал «Тростенец».",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/node/3501427777",
+        "title": "OpenStreetMap"
+      }
+    ]
+  },
+  "minsk/trostenets-wagon": {
+    "address": "Минск, Шабаны, мемориал «Тростенец»",
+    "summary": "Железнодорожный вагон на территории мемориального комплекса.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/node/6347910719",
+        "title": "OpenStreetMap"
+      }
+    ]
+  },
+  "minsk/sukharevo-family": {
+    "address": "Минск, Сухарево, Семейный сквер",
+    "summary": "Зелёный уголок Сухарево у лесопарка Медвежино.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/653312576",
+        "title": "OpenStreetMap"
+      }
+    ]
+  },
+  "minsk/medvezhino": {
+    "address": "Минск, Сухарево, лесопарк Медвежино",
+    "summary": "Лесные дорожки у кварталов Сухарево.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/node/4724065790",
+        "title": "OpenStreetMap"
+      }
+    ]
+  },
+  "minsk/luzhok": {
+    "address": "Минск, Ангарская, сквер «Лужок»",
+    "summary": "Небольшой сквер для короткой прогулки в районе Ангарской.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/1280780812",
+        "title": "OpenStreetMap"
+      }
+    ]
+  },
+  "minsk/angarskaya-forest": {
+    "address": "Минск, Ангарская, лесопарк Ангарская-2",
+    "summary": "Участок леса рядом с жилыми кварталами Ангарской.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/23408977",
+        "title": "OpenStreetMap"
+      }
+    ]
+  },
+  "minsk/novinki-convent": {
+    "address": "Минск, Новинки, улица Выготского, 2",
+    "summary": "Вид на монастырский ансамбль в Новинках со стороны улицы.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/257150552",
+        "title": "OpenStreetMap"
+      }
+    ]
+  },
+  "minsk/novinki-ornament": {
+    "address": "Минск, Новинки",
+    "summary": "Уличное искусство в Новинках.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/node/10921520484",
+        "title": "OpenStreetMap"
+      }
+    ]
   }
 }
