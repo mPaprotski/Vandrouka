@@ -166,47 +166,6 @@ type entry struct {
 }
 type frontier []entry
 
-// Keep the same strict comparisons and left-child tie break as container/heap.
-// The GPS search touches hundreds of thousands of nodes. Using typed entries
-// avoids allocating an interface box at every push and pop.
-func (q *frontier) push(v entry) {
-	a := append(*q, v)
-	i := len(a) - 1
-	for i > 0 {
-		parent := (i - 1) / 2
-		if a[parent].metres <= v.metres {
-			break
-		}
-		a[i] = a[parent]
-		i = parent
-	}
-	a[i] = v
-	*q = a
-}
-
-func (q *frontier) pop() entry {
-	a := *q
-	root, last := a[0], a[len(a)-1]
-	a = a[:len(a)-1]
-	if len(a) > 0 {
-		i := 0
-		for i < len(a)/2 {
-			child := 2*i + 1
-			if child+1 < len(a) && a[child+1].metres < a[child].metres {
-				child++
-			}
-			if a[child].metres >= last.metres {
-				break
-			}
-			a[i] = a[child]
-			i = child
-		}
-		a[i] = last
-	}
-	*q = a
-	return root
-}
-
 type search struct {
 	pending []bool
 	dist    []float64
@@ -233,7 +192,7 @@ func (g *Local) shortest(ctx context.Context, s *search, from int, targets []sna
 		if steps%512 == 0 && ctx.Err() != nil {
 			return ctx.Err()
 		}
-		v := s.q.pop()
+		v := s.q.takeMin()
 		if v.metres != s.dist[v.id] {
 			continue
 		}
@@ -257,7 +216,7 @@ func (g *Local) shortest(ctx context.Context, s *search, from int, targets []sna
 				s.dist[e.to] = d
 				s.walked[e.to] = walk
 				s.prev[e.to] = int32(v.id)
-				s.q.push(entry{int(e.to), d})
+				s.q.insert(entry{int(e.to), d})
 			}
 		}
 	}
@@ -433,4 +392,39 @@ func polyline6(points []Point) string {
 		}
 	}
 	return buf.String()
+}
+
+func (q *frontier) insert(v entry) {
+	a := append(*q, v)
+	i := len(a) - 1
+	for i > 0 {
+		p := (i - 1) / 2
+		if v.metres >= a[p].metres {
+			break
+		}
+		a[i] = a[p]
+		i = p
+	}
+	a[i] = v
+	*q = a
+}
+func (q *frontier) takeMin() entry {
+	a := *q
+	n := len(a) - 1
+	top, v := a[0], a[n]
+	i := 0
+	for 2*i+1 < n {
+		j := 2*i + 1
+		if j+1 < n && a[j+1].metres < a[j].metres {
+			j++
+		}
+		if a[j].metres >= v.metres {
+			break
+		}
+		a[i] = a[j]
+		i = j
+	}
+	a[i] = v
+	*q = a[:n]
+	return top
 }

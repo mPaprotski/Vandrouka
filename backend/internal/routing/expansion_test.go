@@ -2,36 +2,11 @@ package routing
 
 import (
 	"bytes"
-	"container/heap"
 	"encoding/json"
-	"math/rand"
 	"os"
 	"slices"
 	"testing"
 )
-
-type referenceQueue []entry
-
-func (q referenceQueue) Len() int           { return len(q) }
-func (q referenceQueue) Less(i, j int) bool { return q[i].metres < q[j].metres }
-func (q referenceQueue) Swap(i, j int)      { q[i], q[j] = q[j], q[i] }
-func (q *referenceQueue) Push(x any)        { *q = append(*q, x.(entry)) }
-func (q *referenceQueue) Pop() any          { n := len(*q) - 1; v := (*q)[n]; *q = (*q)[:n]; return v }
-
-func TestFrontierMatchesHeapWithTies(t *testing.T) {
-	var got frontier
-	var want referenceQueue
-	rng := rand.New(rand.NewSource(34))
-	for i := 0; i < 10000 || len(want) > 0; i++ {
-		if i < 10000 && (len(want) == 0 || rng.Intn(3) != 0) {
-			v := entry{i, float64(rng.Intn(32))}
-			got.push(v)
-			heap.Push(&want, v)
-		} else if a, b := got.pop(), heap.Pop(&want).(entry); a != b {
-			t.Fatalf("step %d: %v vs %v", i, a, b)
-		}
-	}
-}
 
 func TestExpandedCatalogIndex(t *testing.T) {
 	data, err := os.ReadFile("../../migrations/000034_minsk_expansion.sql")

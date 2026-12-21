@@ -60,6 +60,9 @@ func (m *PlanningRows) Fetch(ctx context.Context) error {
 	// can only be the last stop of a route being reordered. Every other
 	// stop in that route already has a row: it led to its successor.
 	_, local := m.client.(*routing.Local)
+	if local {
+		defer startMatrixProfile(len(m.points) - 1)()
+	}
 	destinations := m.points
 	var columns []int
 	if m.fullPassesLeft == 0 {
