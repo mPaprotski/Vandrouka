@@ -26,6 +26,7 @@ type arc struct {
 }
 type cell struct{ x, y int }
 type Local struct {
+	index map[pair]*streetPath
 	nodes []Point
 	links [][]arc
 	grid  map[cell][]int
@@ -38,8 +39,8 @@ func distance(a, b Point) float64 {
 }
 func tile(p Point) cell { return cell{int(p.Lon * 200), int(p.Lat * 400)} }
 
-// NewLocal loads a read-only network shared by all requests. No remote fallback.
-func NewLocal() (*Local, error) {
+// loadGraph loads a read-only network shared by all requests. No remote fallback.
+func loadGraph() (*Local, error) {
 	r, err := gzip.NewReader(bytes.NewReader(minskGraph))
 	if err != nil {
 		return nil, err
@@ -232,15 +233,18 @@ func leg(a, b snap, s *search, mode byte, same bool) Leg {
 	if a.id < 0 || b.id < 0 || s.dist[b.id] == 0 {
 		return Leg{}
 	}
+	return measuredLeg(a, b, s.dist[b.id]-1, s.walked[b.id], mode, same)
+}
+func measuredLeg(a, b snap, cost float64, walked float32, mode byte, same bool) Leg {
 	if same {
 		return Leg{Reachable: true}
 	}
 	offset := a.offset + b.offset
-	cost := s.dist[b.id] - 1
+
 	metres := cost + offset
 	seconds := metres * 3.6 / 4.8
 	if mode == 2 {
-		metres -= float64(s.walked[b.id]) * (15.0/4.8 - 1)
+		metres -= float64(walked) * (15.0/4.8 - 1)
 		seconds = cost*3.6/15 + offset*3.6/4.8
 	}
 	return Leg{Reachable: true, Kilometers: metres / 1000, Seconds: seconds}
@@ -262,19 +266,41 @@ func (g *Local) Between(ctx context.Context, src, dst []Point) (Matrix, error) {
 		targets[j] = g.nearest(p, mode)
 	}
 	result := make(Matrix, len(src))
-	s := g.work.Get().(*search)
-	defer g.work.Put(s)
+	var s *search
 	for i, p := range src {
 		result[i] = make([]Leg, len(dst))
 		a := g.nearest(p, mode)
 		if a.id < 0 {
 			continue
 		}
-		if err := g.shortest(ctx, s, a.id, targets, mode); err != nil {
+		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
+		var missing []snap
+		var columns []int
 		for j, b := range targets {
-			result[i][j] = leg(a, b, s, mode, p == dst[j])
+			if b.id < 0 {
+				continue
+			}
+			if path := g.index[pair{mode, a.id, b.id}]; path != nil {
+				result[i][j] = measuredLeg(a, b, path.Cost, path.Walked, mode, p == dst[j])
+			} else {
+				missing = append(missing, b)
+				columns = append(columns, j)
+			}
+		}
+		if len(missing) == 0 {
+			continue
+		}
+		if s == nil {
+			s = g.work.Get().(*search)
+			defer g.work.Put(s)
+		}
+		if err := g.shortest(ctx, s, a.id, missing, mode); err != nil {
+			return nil, err
+		}
+		for _, j := range columns {
+			result[i][j] = leg(a, targets[j], s, mode, p == dst[j])
 		}
 	}
 	return result, nil
@@ -290,8 +316,7 @@ func (g *Local) Route(ctx context.Context, p []Point) (Route, error) {
 	if err := ctx.Err(); err != nil {
 		return Route{}, err
 	}
-	s := g.work.Get().(*search)
-	defer g.work.Put(s)
+	var s *search
 	mode := localMode(ctx)
 	a := g.nearest(p[0], mode)
 	var out Route
@@ -301,10 +326,23 @@ func (g *Local) Route(ctx context.Context, p []Point) (Route, error) {
 		if a.id < 0 || b.id < 0 {
 			return Route{}, ErrNoRoute
 		}
-		if err := g.shortest(ctx, s, a.id, []snap{b}, mode); err != nil {
+		if err := ctx.Err(); err != nil {
 			return Route{}, err
 		}
-		l := leg(a, b, s, mode, p[i-1] == p[i])
+		var l Leg
+		cached := g.index[pair{mode, a.id, b.id}]
+		if cached != nil {
+			l = measuredLeg(a, b, cached.Cost, cached.Walked, mode, p[i-1] == p[i])
+		} else {
+			if s == nil {
+				s = g.work.Get().(*search)
+				defer g.work.Put(s)
+			}
+			if err := g.shortest(ctx, s, a.id, []snap{b}, mode); err != nil {
+				return Route{}, err
+			}
+			l = leg(a, b, s, mode, p[i-1] == p[i])
+		}
 		if !l.Reachable {
 			return Route{}, ErrNoRoute
 		}
@@ -312,15 +350,21 @@ func (g *Local) Route(ctx context.Context, p []Point) (Route, error) {
 		out.Seconds += l.Seconds
 		out.Kilometers += l.Kilometers
 		if p[i-1] != p[i] {
-			start := len(path)
-			for v := b.id; ; v = int(s.prev[v]) {
-				path = append(path, g.nodes[v])
-				if v == a.id {
-					break
+			if cached != nil {
+				for k := len(cached.Reverse) - 1; k >= 0; k-- {
+					path = append(path, g.nodes[cached.Reverse[k]])
 				}
-			}
-			for l, r := start, len(path)-1; l < r; l, r = l+1, r-1 {
-				path[l], path[r] = path[r], path[l]
+			} else {
+				start := len(path)
+				for v := b.id; ; v = int(s.prev[v]) {
+					path = append(path, g.nodes[v])
+					if v == a.id {
+						break
+					}
+				}
+				for l, r := start, len(path)-1; l < r; l, r = l+1, r-1 {
+					path[l], path[r] = path[r], path[l]
+				}
 			}
 		}
 		path = append(path, p[i])

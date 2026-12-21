@@ -134,7 +134,7 @@ func (s postgresRouteJobStore) Renew(ctx context.Context, j storedRouteJob) erro
 }
 func (s postgresRouteJobStore) Finish(ctx context.Context, j storedRouteJob, status int, body []byte) error {
 	tag, err := s.pool.Exec(ctx, `UPDATE route_jobs SET state='done',lease_until=NULL,status=$3,result=$4,expires_at=clock_timestamp()+INTERVAL '5 minutes'
- WHERE id=$1 AND generation=$2 AND state='running' AND lease_until>clock_timestamp()`, j.ID, j.Generation, status, body)
+ WHERE id=$1 AND generation=$2 AND state='running' AND lease_until>clock_timestamp()`, pgx.QueryExecModeExec, j.ID, j.Generation, status, body)
 	if err == nil && tag.RowsAffected() != 1 {
 		return errJobLease
 	}
