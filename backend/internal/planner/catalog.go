@@ -68,6 +68,31 @@ func (b *RouterMatrixBuilder) BuildMatrix(ctx context.Context, start Point, plcs
 	return SliceMatrix(matrix), nil
 }
 
+// BuildOpenMatrix is only for generation by Planner. The start is a source
+// but never a destination, even when reordering stops. Keep BuildMatrix square
+// for other consumers. Removing a column by position preserves duplicate stops.
+func (b *RouterMatrixBuilder) BuildOpenMatrix(ctx context.Context, start Point, places []Place) (DistanceMatrix, error) {
+	local, ok := b.client.(*routing.Local)
+	if !ok || len(places) == 0 {
+		return b.BuildMatrix(ctx, start, places)
+	}
+	points := matrixPoints(start, places)
+	matrix, err := local.Between(ctx, points, points[1:])
+	if err != nil {
+		return nil, err
+	}
+	return openMatrix(matrix), nil
+}
+
+type openMatrix SliceMatrix
+
+func (m openMatrix) Leg(from, to int) routing.Leg {
+	if to <= 0 {
+		return routing.Leg{}
+	}
+	return SliceMatrix(m).Leg(from, to-1)
+}
+
 // FromCatalogPlace converts a places.Place domain object from store/catalog
 // into the planner.Place model.
 func FromCatalogPlace(p places.Place) Place {

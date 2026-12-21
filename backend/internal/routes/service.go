@@ -110,13 +110,15 @@ func (s *Service) generateCandidates(ctx context.Context, prepared Prepared) (Ca
 	var matrix planner.DistanceMatrix
 	var err error
 	var rows *planner.PlanningRows
-	if builder, ok := s.matrix.(*planner.RouterMatrixBuilder); ok {
-		if _, ok := s.engine.(*planner.Planner); ok {
-			rows = builder.PlanningRows(prepared.Request, prepared.Places)
+	builder, routerMatrix := s.matrix.(*planner.RouterMatrixBuilder)
+	_, openWalk := s.engine.(*planner.Planner)
+	if routerMatrix && openWalk {
+		rows = builder.PlanningRows(prepared.Request, prepared.Places)
+		if rows != nil {
+			matrix = rows
+		} else {
+			matrix, err = builder.BuildOpenMatrix(ctx, prepared.Request.Start, prepared.Places)
 		}
-	}
-	if rows != nil {
-		matrix = rows
 	} else {
 		matrix, err = s.matrix.BuildMatrix(ctx, prepared.Request.Start, prepared.Places)
 	}
