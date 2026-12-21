@@ -7,12 +7,14 @@ import (
 	"net/http/httptest"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/yourname/vandrouka/backend/internal/importer"
+	"github.com/yourname/vandrouka/backend/internal/places"
 	"github.com/yourname/vandrouka/backend/internal/planner"
 	"github.com/yourname/vandrouka/backend/internal/routes"
 	"github.com/yourname/vandrouka/backend/internal/store"
@@ -65,7 +67,20 @@ func TestCatalogIntegration(t *testing.T) {
 		t.Fatalf("route city %v: %v", cities, err)
 	}
 	legacy, err := catalog.ListActivePlaces(ctx, "minsk")
-	if err != nil || len(cards) == 0 || len(cards) != len(legacy) {
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Booking-only museums stay visible in the public catalog but cannot be
+	// promised as spontaneous stops by the route service.
+	before := len(legacy)
+	legacy = slices.DeleteFunc(legacy, func(p places.Place) bool {
+		switch p.Slug {
+		case "minsk-n2611576871", "minsk-n3286420728", "minsk-n9043846194":
+			return true
+		}
+		return false
+	})
+	if before-len(legacy) != 3 || len(cards) == 0 || len(cards) != len(legacy) {
 		t.Fatalf("route catalog count: %v", err)
 	}
 	for i := range legacy {
@@ -91,7 +106,7 @@ func TestCatalogIntegration(t *testing.T) {
 		contains string
 	}{
 		{"/v1/cities", 200, `"timezone":"Europe/Minsk"`},
-		{"/v1/cities/minsk/categories", 200, `"places_count":8`},
+		{"/v1/cities/minsk/categories", 200, `"places_count":18`},
 		{"/v1/cities/minsk/places?category=museums", 200, `"name":"Национальный художественный музей"`},
 		{"/v1/cities/minsk/places?q=ПОБЕДЫ", 200, `"slug":"victory-square"`},
 		{"/v1/cities/minsk/places?q=%25", 200, `"places":[]`},

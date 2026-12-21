@@ -3,7 +3,6 @@ package routing
 import (
 	"bytes"
 	"compress/gzip"
-	"container/heap"
 	"context"
 	_ "embed"
 	"encoding/binary"
@@ -90,7 +89,7 @@ func loadGraph() (*Local, error) {
 		}
 	}
 	g.work.New = func() any {
-		return &search{dist: make([]float64, n), walked: make([]float32, n), prev: make([]int32, n)}
+		return &search{pending: make([]bool, n), dist: make([]float64, n), walked: make([]float32, n), prev: make([]int32, n)}
 	}
 	return g, nil
 }
@@ -167,24 +166,62 @@ type entry struct {
 }
 type frontier []entry
 
-func (q frontier) Len() int           { return len(q) }
-func (q frontier) Less(i, j int) bool { return q[i].metres < q[j].metres }
-func (q frontier) Swap(i, j int)      { q[i], q[j] = q[j], q[i] }
-func (q *frontier) Push(x any)        { *q = append(*q, x.(entry)) }
-func (q *frontier) Pop() any          { a := *q; n := len(a) - 1; *q = a[:n]; return a[n] }
+// Keep the same strict comparisons and left-child tie break as container/heap.
+// The GPS search touches hundreds of thousands of nodes. Using typed entries
+// avoids allocating an interface box at every push and pop.
+func (q *frontier) push(v entry) {
+	a := append(*q, v)
+	i := len(a) - 1
+	for i > 0 {
+		parent := (i - 1) / 2
+		if a[parent].metres <= v.metres {
+			break
+		}
+		a[i] = a[parent]
+		i = parent
+	}
+	a[i] = v
+	*q = a
+}
+
+func (q *frontier) pop() entry {
+	a := *q
+	root, last := a[0], a[len(a)-1]
+	a = a[:len(a)-1]
+	if len(a) > 0 {
+		i := 0
+		for i < len(a)/2 {
+			child := 2*i + 1
+			if child+1 < len(a) && a[child+1].metres < a[child].metres {
+				child++
+			}
+			if a[child].metres >= last.metres {
+				break
+			}
+			a[i] = a[child]
+			i = child
+		}
+		a[i] = last
+	}
+	*q = a
+	return root
+}
 
 type search struct {
-	dist   []float64
-	walked []float32
-	prev   []int32
-	q      frontier
+	pending []bool
+	dist    []float64
+	walked  []float32
+	prev    []int32
+	q       frontier
 }
 
 func (g *Local) shortest(ctx context.Context, s *search, from int, targets []snap, mode byte) error {
-	pending := make(map[int]bool, len(targets))
+	clear(s.pending)
+	remaining := 0
 	for _, t := range targets {
-		if t.id >= 0 {
-			pending[t.id] = true
+		if t.id >= 0 && !s.pending[t.id] {
+			s.pending[t.id] = true
+			remaining++
 		}
 	}
 	clear(s.dist)
@@ -192,15 +229,18 @@ func (g *Local) shortest(ctx context.Context, s *search, from int, targets []sna
 	s.dist[from] = 1
 	s.walked[from] = 0
 	s.q = append(s.q[:0], entry{from, 1})
-	for steps := 0; len(s.q) > 0 && len(pending) > 0; steps++ {
+	for steps := 0; len(s.q) > 0 && remaining > 0; steps++ {
 		if steps%512 == 0 && ctx.Err() != nil {
 			return ctx.Err()
 		}
-		v := heap.Pop(&s.q).(entry)
+		v := s.q.pop()
 		if v.metres != s.dist[v.id] {
 			continue
 		}
-		delete(pending, v.id)
+		if s.pending[v.id] {
+			s.pending[v.id] = false
+			remaining--
+		}
 		for _, e := range g.links[v.id] {
 			if e.out&mode == 0 {
 				continue
@@ -217,7 +257,7 @@ func (g *Local) shortest(ctx context.Context, s *search, from int, targets []sna
 				s.dist[e.to] = d
 				s.walked[e.to] = walk
 				s.prev[e.to] = int32(v.id)
-				heap.Push(&s.q, entry{int(e.to), d})
+				s.q.push(entry{int(e.to), d})
 			}
 		}
 	}
