@@ -1,18 +1,17 @@
-import {useNetInfo} from '@react-native-community/netinfo';
 import {offlineMap} from '../map/offline';
 import { Text } from './ui/ThemedText';
 import { useForegroundLocation } from '../hooks/useForegroundLocation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
-import { MAP_DOCUMENT_ORIGIN, isMapDocumentNavigation, mapDocument, parseMapMessage, placesScript, userLocationScript, walkScript, type MapPlace, type MapStage } from '../map/document';
+import { MAP_DOCUMENT_ORIGIN, isMapDocumentNavigation, parseMapMessage, placesScript, userLocationScript, walkScript, type MapPlace, type MapStage } from '../map/document';
 import type { MapWalk } from '../walks/geometry';
 import { AppButton } from './ui/AppButton';
 import { ErrorState, LoadingState } from './ui/ContentState';
 import { useTheme } from './ui/theme';
 
-function MapContent({ offline, token, places, centerRequest = 0, onSelect, onShowList, route, topInset = 0, onPick }: {
-  offline:boolean; token: string | null; places: readonly MapPlace[]; centerRequest?: number; onSelect: (id: number) => void; onShowList: () => void;
+function MapContent({ places, centerRequest = 0, onSelect, onShowList, route, topInset = 0, onPick }: {
+  places: readonly MapPlace[]; centerRequest?: number; onSelect: (id: number) => void; onShowList: () => void;
   route?: MapWalk; topInset?: number; onPick?: (point: {lat: number; lon: number}) => void;
 }) {
 const { colors, dark } = useTheme();
@@ -31,7 +30,7 @@ const styles = useStyles();
   const [phase, setPhase] = useState<'loading' | 'ready' | 'error'>('loading');
   const [message, setMessage] = useState('Не удалось загрузить карту. Проверьте интернет или откройте список мест.');
   const [attempt, setAttempt] = useState(0);
-  const html = useMemo(() => !offline && token ? mapDocument(token, dark, !!onPick) : offlineMap(dark,!!onPick), [token, dark, onPick, offline]);
+  const html = useMemo(() => offlineMap(dark,!!onPick), [dark, onPick]);
   const source = useMemo(() => ({ html: html ?? '', baseUrl: MAP_DOCUMENT_ORIGIN }), [html]);
   function stopTimer() { if (timer.current) clearTimeout(timer.current); timer.current = null; }
   function fail(text: string) { stopTimer(); setMessage(text); setPhase('error'); }
@@ -71,7 +70,7 @@ const styles = useStyles();
   function openAttribution(url: string) {
     try {
       const parsed = new URL(url);
-      if (parsed.protocol === 'https:' && ['mapbox.com', 'www.mapbox.com', 'apps.mapbox.com', 'www.openstreetmap.org', 'openstreetmap.org'].includes(parsed.hostname)) {
+      if (parsed.protocol === 'https:' && ['www.openstreetmap.org', 'openstreetmap.org'].includes(parsed.hostname)) {
         void Linking.openURL(url).catch(() => {});
       }
     } catch { /* Block unexpected navigation. */ }
@@ -131,7 +130,6 @@ const styles = useStyles();
         onContentProcessDidTerminate={() => fail('Карта была остановлена системой. Попробуйте открыть её снова.')}
         style={styles.webview}
       />
-      {offline && <View pointerEvents="none" style={[styles.tileNotice,{top:topInset+8}]}><Text style={styles.noticeText}>Схема без уличной подложки</Text></View>}
       {position && stale && phase === 'ready' && <View pointerEvents="none" style={[styles.tileNotice, { top: topInset + 60 }]}>
         <Text style={styles.noticeText}>Последнее известное положение · {new Date(position.timestamp).toLocaleString('ru-RU')}</Text>
       </View>}
@@ -165,9 +163,7 @@ function useStyles() { const { colors } = useTheme(); return StyleSheet.create({
 }); }
 
 // A style change starts a fresh map lifecycle, including loading and bridge state.
-export function PlacesMap(props: Omit<Parameters<typeof MapContent>[0],'offline'>) {
+export function PlacesMap(props: Parameters<typeof MapContent>[0]) {
   const { dark } = useTheme();
-  const net=useNetInfo();
-  const offline=!props.token||net.isConnected===false||net.isInternetReachable===false;
-  return <MapContent offline={offline} key={String(dark)+String(offline)} {...props} />;
+  return <MapContent key={String(dark)} {...props} />;
 }

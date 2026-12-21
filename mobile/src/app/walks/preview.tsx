@@ -15,7 +15,6 @@ import { StartWalkButton } from '../../components/walks/StartWalkButton';
 import { useWalkPlanner } from '../../walks/WalkProvider';
 import { distance, duration, walkTime } from '../../walks/format';
 import { mapWalk } from '../../walks/geometry';
-import { getMapboxToken } from '../../map/document';
 import { useForegroundLocation } from '../../hooks/useForegroundLocation';
 import type { RecalculatedWalk, WalkInput, WalkVariant } from '../../walks/types';
 
@@ -149,7 +148,7 @@ function Preview({ variant, request, timezone, onApply, onRebuild }: {
     </View>
     {view === 'map' && <>
       {shape.incomplete && <Text>Часть пути недоступна. Остановки можно посмотреть на карте и в списке.</Text>}
-      <View style={{ height: 440 }}><PlacesMap token={getMapboxToken()} places={places} route={shape.route}
+      <View style={{ height: 440 }}><PlacesMap places={places} route={shape.route}
         onSelect={setSelectedId} onShowList={() => setView('list')} /></View>
       <AppButton title="Определить моё положение" variant="secondary" onPress={() => void location.locate()} />
       {location.state.status === 'loading' && <Text>Определяем местоположение…</Text>}

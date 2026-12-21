@@ -6,7 +6,6 @@ import { api } from '../../../api/client';
 import type { Place } from '../../../api/client';
 import { QuestError, QuestField, QuestGate, QuestLoad, QuestPanel, QuestScreen, useQuestStyles } from '../../../components/quests/QuestUI';
 import { PlacesMap } from '../../../components/PlacesMap';
-import { getMapboxToken } from '../../../map/document';
 import { AppButton } from '../../../components/ui/AppButton';
 import { useQuestAction, useQuestRead } from '../../../quests/requests';
 import type { QuestScope } from '../../../quests/requests';
@@ -78,7 +77,7 @@ function QuestForm({ scope, initial }: { scope: QuestScope; initial: Editor }) {
   }
 
   if (custom) return <QuestScreen title="Своя точка" description="Выберите позицию на карте. Точка останется внутри этого квеста.">
-    <View style={{height: 320, borderRadius: 18, overflow: 'hidden'}}><PlacesMap token={getMapboxToken()}
+    <View style={{height: 320, borderRadius: 18, overflow: 'hidden'}}><PlacesMap
       places={custom.lat !== undefined && custom.lon !== undefined ? [{id: -1, name: custom.name || 'Своя точка', lat: custom.lat, lon: custom.lon, selected: true}] : []}
       onSelect={() => {}} onPick={pick} onShowList={() => setCustom(undefined)} /></View>
     <Text style={questStyles.note}>{custom.lat !== undefined ? `Выбрано: ${custom.lat.toFixed(5)}, ${custom.lon!.toFixed(5)}` : 'Нажмите на карту, чтобы поставить точку.'}</Text>

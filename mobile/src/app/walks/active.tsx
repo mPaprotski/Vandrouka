@@ -11,7 +11,6 @@ import { getApiBaseUrl } from '../../config/api';
 import { clearWalks, walkStorage } from '../../walks/storage';
 import { acceptServerWalk, queueWalkAction, syncWalk } from '../../walks/diary';
 import { mapWalk } from '../../walks/geometry';
-import { getMapboxToken } from '../../map/document';
 import { PlacesMap } from '../../components/PlacesMap';
 import { elapsedWalk, walkNeedsSync, type SavedWalk } from '../../walks/session';
 import { duration, distance, walkTime } from '../../walks/format';
@@ -156,7 +155,7 @@ function OwnedWalk({ owner, session }: { owner: number; session: SessionControll
         <AppButton title="Продолжить прогулку" disabled={busy} variant="secondary" onPress={() => setFinishing(false)} />
       </>}
       <AppButton title={showMap ? 'Показать список' : 'Показать карту'} variant="secondary" onPress={() => setShowMap(!showMap)} />
-      {showMap && shape && <View style={{ height: 440 }}><PlacesMap token={getMapboxToken()} places={points} route={shape.route} onShowList={() => setShowMap(false)} onSelect={id => router.push({ pathname: '/places/[id]', params: { id } })} /></View>}
+      {showMap && shape && <View style={{ height: 440 }}><PlacesMap places={points} route={shape.route} onShowList={() => setShowMap(false)} onSelect={id => router.push({ pathname: '/places/[id]', params: { id } })} /></View>}
       {!showMap && <WalkStopList stops={walk.variant.stops} timezone={walk.timezone} visits={walk.visits}
         onConfirm={walk.status === 'active' && !conflict ? id => router.push({ pathname: '/capture/[id]', params: { id, walkId: walk.id } }) : undefined} />}
       {walk.status === 'finished' && <AppButton title="Новая прогулка" disabled={!!pending || conflict} onPress={() => router.replace('/walks')} />}

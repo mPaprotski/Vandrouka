@@ -101,7 +101,10 @@ func run() error {
 		return fmt.Errorf("configure planner: %w", err)
 	}
 	catalog := store.NewCatalog(pool)
-	client := routing.NewMapboxClient(cfg.MapboxURL, cfg.MapboxAccessToken, 20*time.Second)
+	client, err := routing.NewLocal()
+	if err != nil {
+		return err
+	}
 	service := routes.NewService(catalog, routes.WithMatrixBuilder(planner.NewRouterMatrixBuilder(client)), routes.WithVariantPlanner(engine), routes.WithParallelDirections(client))
 	r.Group(func(r chi.Router) {
 		r.Use(apihttp.CatalogResponses(10 * time.Second))

@@ -47,7 +47,10 @@ func run() error {
 		points[i] = routing.Point{Lat: p.Lat, Lon: p.Lon}
 		names[i] = p.Slug
 	}
-	client := routing.NewMapboxClient(cfg.MapboxURL, cfg.MapboxAccessToken, 15*time.Second)
+	client, err := routing.NewLocal()
+	if err != nil {
+		return err
+	}
 	start := time.Now()
 	matrix, err := client.Matrix(ctx, points)
 	if err != nil {
