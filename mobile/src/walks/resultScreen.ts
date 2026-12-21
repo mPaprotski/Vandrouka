@@ -11,7 +11,7 @@ export function resultTransition(platform: string) {
 }
 
 // Opt-in USB profiling. No identifiers, payloads or location data.
-export function routeMark(stage: 'submit' | 'response' | 'decoded' | 'saved' | 'push' | 'layout') {
+export function routeMark(stage: 'submit' | 'post' | 'accepted' | 'poll' | 'response' | 'decoded' | 'saved' | 'push' | 'layout') {
   if (process.env.EXPO_PUBLIC_ROUTE_TIMING === '1') {
     console.info(`route-timing ${stage} ${Math.round(performance.now())}`);
   }

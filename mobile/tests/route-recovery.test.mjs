@@ -362,3 +362,16 @@ test('abort before immediate GET preserves checkpoint for a single resume',async
  assert.deepEqual(calls.map(c=>c.method),['POST','GET']);
  assert.equal(calls[1].at,calls[0].at);
 });
+
+test('each new calculation sends a distinct key only on admission', async()=>{
+ const headers=[];
+ const client=createApiClient({baseUrl:origin,fetcher:async(_,init)=>{
+  headers.push(init.headers['Idempotency-Key']);
+  return init.method==='POST'?accepted():success();
+ }});
+ const keys=['1'.repeat(48),'2'.repeat(48)];
+ const jobs=createRouteJobs(client.walks,{write:async()=>{}},undefined,async()=>keys.shift());
+ await jobs.run(input,signal());
+ await jobs.run(input,signal());
+ assert.deepEqual(headers,['1'.repeat(48),undefined,'2'.repeat(48),undefined]);
+});

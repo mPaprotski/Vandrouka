@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"io"
@@ -79,7 +80,17 @@ func (j *RouteJobs) register(parent context.Context, r chi.Router, generate http
 			return
 		}
 		var token [24]byte
-		if _, err = rand.Read(token[:]); err != nil {
+		// This endpoint is anonymous. The random key is a bearer secret,
+		// never a logged request identifier. Legacy clients omit it.
+		if keys := req.Header.Values("Idempotency-Key"); len(keys) > 0 {
+			key, decodeErr := hex.DecodeString(keys[0])
+			if len(keys) != 1 || decodeErr != nil || len(key) != len(token) {
+				Error(w, 400, "invalid_request", "Некорректный ключ расчёта")
+				return
+			}
+			digest := sha256.Sum256(key)
+			copy(token[:], digest[:])
+		} else if _, err = rand.Read(token[:]); err != nil {
 			Error(w, 500, "internal", "Не удалось создать расчёт")
 			return
 		}
@@ -87,6 +98,15 @@ func (j *RouteJobs) register(parent context.Context, r chi.Router, generate http
 		dbctx, done := jobDBContext(req.Context())
 		err = j.store.Enqueue(dbctx, id, raw)
 		done()
+		if errors.Is(err, errJobReplay) {
+			requestlog.SetStage(req.Context(), "route_job_replay")
+			JSON(w, 202, map[string]string{"job_id": id})
+			return
+		}
+		if errors.Is(err, errJobConflict) {
+			Error(w, 409, "idempotency_conflict", "Ключ уже использован для другого расчёта")
+			return
+		}
 		var full *resultCapacityError
 		if errors.As(err, &full) {
 			requestlog.SetStage(req.Context(), "route_results_full")

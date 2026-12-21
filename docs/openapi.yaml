@@ -2106,6 +2106,14 @@ paths:
       operationId: createRouteJob
       summary: Создать устойчивое задание построения маршрута
       description: Запрос сохраняется в PostgreSQL до ответа. После перезапуска незавершённый расчёт выполняется повторно. На базу данных допускаются 16 незавершённых заданий, включая до 2 одновременно выполняемых. Общий предел хранения — 256 записей с учётом готовых результатов. При достижении лимита сервер возвращает 429 и Retry-After в секундах.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          description: Секретный случайный ключ из 24 байт на одну отправку. Пока задание хранится, повтор с идентичным телом возвращает тот же job_id. Изменённое тело даёт 409. Для нового расчёта используйте новый ключ.
+          schema:
+            type: string
+            pattern: '^[0-9a-fA-F]{48}$'
       requestBody:
         required: true
         content:
@@ -2126,6 +2134,8 @@ paths:
                     type: string
                     pattern: '^[0-9a-f]{48}$'
         '400':
+          $ref: '#/components/responses/Error'
+        '409':
           $ref: '#/components/responses/Error'
         '413':
           $ref: '#/components/responses/Error'
