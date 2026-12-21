@@ -16,14 +16,14 @@ function expectedWalk(id: string) {
 }
 
 export function createWalkApi(request: ApiRequest) {
-  function startJob(input: WalkInput, options: RequestOptions) {
+  function startJob(input: WalkInput, options: RequestOptions, idempotencyKey?: string) {
     return request('/v1/routes/jobs', (value, status, retryAfterMs) => {
       if (status !== 202 || !value || typeof value !== 'object' || !('job_id' in value) ||
           typeof value.job_id !== 'string' || !/^[a-f0-9]{48}$/.test(value.job_id)) {
         throw new ApiError('invalid_response', 'Сервер не создал расчёт.');
       }
       return {id: value.job_id, retryAfterMs};
-    }, options, {method: 'POST', body: input});
+    }, options, {method: 'POST', body: input, idempotencyKey});
   }
 
   function pollJob(id: string, options: RequestOptions) {

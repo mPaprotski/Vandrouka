@@ -373,9 +373,9 @@ func TestRouteJobBatchRollbackAndReuse(t *testing.T) {
  VALUES($1,'{}','done',200,'{}',clock_timestamp()-interval '1 minute')`, jobID(2)); err != nil {
 		t.Fatal(err)
 	}
-	// Failure in the final statement must also roll back the preceding cleanup.
-	if err := s.Enqueue(ctx, id, []byte("duplicate")); err == nil {
-		t.Fatal("duplicate accepted")
+	// A database constraint failure must also roll back the preceding cleanup.
+	if err := s.Enqueue(ctx, "invalid-id", []byte("invalid")); err == nil {
+		t.Fatal("invalid ID accepted")
 	}
 	var count int
 	if err := s.pool.QueryRow(ctx, "SELECT count(*) FROM route_jobs").Scan(&count); err != nil || count != 2 {
@@ -393,5 +393,52 @@ func TestRouteJobBatchRollbackAndReuse(t *testing.T) {
 	}
 	if err = s.pool.QueryRow(ctx, "SELECT count(*) FROM route_jobs").Scan(&count); err != nil || count != 2 {
 		t.Fatalf("cleanup: rows=%d err=%v", count, err)
+	}
+}
+
+func TestRouteJobReplayUnderLock(t *testing.T) {
+	s := routeJobTestStore(t)
+	ctx := context.Background()
+	id, raw := jobID(1), []byte("same")
+	results := make(chan error, 8)
+	for range 8 {
+		go func() { results <- s.Enqueue(ctx, id, raw) }()
+	}
+	accepted := 0
+	for range 8 {
+		err := <-results
+		if err == nil {
+			accepted++
+		} else if !errors.Is(err, errJobReplay) {
+			t.Fatal(err)
+		}
+	}
+	if accepted != 1 {
+		t.Fatalf("admitted %d times", accepted)
+	}
+	for i := 2; i <= maxUnfinishedRouteJobs; i++ {
+		if err := s.Enqueue(ctx, jobID(i), raw); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.Enqueue(ctx, id, raw); !errors.Is(err, errJobReplay) {
+		t.Fatal(err)
+	}
+	if err := s.Enqueue(ctx, id, []byte("changed")); !errors.Is(err, errJobConflict) {
+		t.Fatal(err)
+	}
+	job, err := s.Claim(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.Finish(ctx, job, 200, []byte("{}")); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.Enqueue(ctx, job.ID, raw); !errors.Is(err, errJobReplay) {
+		t.Fatal(err)
+	}
+	got, err := s.Get(ctx, job.ID)
+	if err != nil || !got.Done {
+		t.Fatal("lost result", err)
 	}
 }

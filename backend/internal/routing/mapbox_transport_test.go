@@ -80,3 +80,25 @@ func TestMapboxResumesTLSAfterPeerClose(t *testing.T) {
 		}
 	}
 }
+
+func TestPreconnectOnceAndCustomEndpoint(t *testing.T) {
+	c := NewMapboxClient("https://example.org", "test", time.Second)
+	if c.warm != nil {
+		t.Fatal("unexpected external dial")
+	}
+	calls := make(chan struct{}, 10)
+	c.warm = func(context.Context) { calls <- struct{}{} }
+	for range 10 {
+		c.Preconnect(context.Background())
+	}
+	select {
+	case <-calls:
+	case <-time.After(time.Second):
+		t.Fatal("no preconnect")
+	}
+	select {
+	case <-calls:
+		t.Fatal("duplicate preconnect")
+	case <-time.After(30 * time.Millisecond):
+	}
+}

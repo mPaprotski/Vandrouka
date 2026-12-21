@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"io"
@@ -22,11 +23,12 @@ import (
 // RouteJobs owns workers, not jobs: inputs, leases and results live in PostgreSQL.
 // Restarted workers reclaim expired leases; generation fences stale completions.
 type RouteJobs struct {
-	store  routeJobStore
-	cancel context.CancelFunc
-	wg     sync.WaitGroup
-	wake   chan struct{}
-	active sync.Map // job ID -> *routeProgress, in-flight handoff only
+	store    routeJobStore
+	cancel   context.CancelFunc
+	wg       sync.WaitGroup
+	wake     chan struct{}
+	starting sync.Map // ID -> chan struct{}, local admission until claim or expiry
+	active   sync.Map // job ID -> *routeProgress, in-flight handoff only
 }
 
 func NewPostgresRouteJobs(pool *pgxpool.Pool) *RouteJobs {
@@ -78,7 +80,17 @@ func (j *RouteJobs) register(parent context.Context, r chi.Router, generate http
 			return
 		}
 		var token [24]byte
-		if _, err = rand.Read(token[:]); err != nil {
+		// This endpoint is anonymous. The random key is a bearer secret,
+		// never a logged request identifier. Legacy clients omit it.
+		if keys := req.Header.Values("Idempotency-Key"); len(keys) > 0 {
+			key, decodeErr := hex.DecodeString(keys[0])
+			if len(keys) != 1 || decodeErr != nil || len(key) != len(token) {
+				Error(w, 400, "invalid_request", "Некорректный ключ расчёта")
+				return
+			}
+			digest := sha256.Sum256(key)
+			copy(token[:], digest[:])
+		} else if _, err = rand.Read(token[:]); err != nil {
 			Error(w, 500, "internal", "Не удалось создать расчёт")
 			return
 		}
@@ -86,6 +98,15 @@ func (j *RouteJobs) register(parent context.Context, r chi.Router, generate http
 		dbctx, done := jobDBContext(req.Context())
 		err = j.store.Enqueue(dbctx, id, raw)
 		done()
+		if errors.Is(err, errJobReplay) {
+			requestlog.SetStage(req.Context(), "route_job_replay")
+			JSON(w, 202, map[string]string{"job_id": id})
+			return
+		}
+		if errors.Is(err, errJobConflict) {
+			Error(w, 409, "idempotency_conflict", "Ключ уже использован для другого расчёта")
+			return
+		}
 		var full *resultCapacityError
 		if errors.As(err, &full) {
 			requestlog.SetStage(req.Context(), "route_results_full")
@@ -103,6 +124,9 @@ func (j *RouteJobs) register(parent context.Context, r chi.Router, generate http
 			Error(w, 503, "unavailable", "Хранилище расчётов недоступно")
 			return
 		}
+		// A fast first GET may beat Claim. Only accepted local IDs get a
+		// short-lived signal. Other instances and recovery still use the store.
+		j.trackAdmission(id, time.Second)
 		// Wake an idle local worker without waiting for the recovery ticker.
 		select {
 		case j.wake <- struct{}{}:
@@ -174,6 +198,28 @@ func (j *RouteJobs) worker(ctx context.Context, generate http.HandlerFunc) {
 	}
 }
 
+// The ticker can claim between Enqueue and registration. Check active
+// after storing the signal to cover both orders without a missed wakeup.
+func (j *RouteJobs) trackAdmission(id string, ttl time.Duration) {
+	started := make(chan struct{})
+	j.starting.Store(id, started)
+	if _, ok := j.active.Load(id); ok {
+		j.signalClaim(id)
+		return
+	}
+	time.AfterFunc(ttl, func() {
+		if j.starting.CompareAndDelete(id, started) {
+			close(started)
+		}
+	})
+}
+
+func (j *RouteJobs) signalClaim(id string) {
+	if started, ok := j.starting.LoadAndDelete(id); ok {
+		close(started.(chan struct{}))
+	}
+}
+
 type routeProgress struct {
 	ctx       context.Context
 	start     time.Time
@@ -184,6 +230,17 @@ type routeProgress struct {
 // Cancellation alone is never proof of a commit. Fall back to the store unless
 // this exact worker published a successful, generation-fenced Finish.
 func (j *RouteJobs) waitForResult(ctx context.Context, id string, limit time.Duration) (storedRouteJob, bool) {
+	timer := time.NewTimer(limit)
+	defer timer.Stop()
+	if started, ok := j.starting.Load(id); ok {
+		select {
+		case <-ctx.Done():
+			return storedRouteJob{}, true
+		case <-timer.C:
+			return storedRouteJob{}, true
+		case <-started.(chan struct{}):
+		}
+	}
 	value, ok := j.active.Load(id)
 	if !ok {
 		return storedRouteJob{}, false
@@ -193,8 +250,6 @@ func (j *RouteJobs) waitForResult(ctx context.Context, id string, limit time.Dur
 	if done == nil {
 		return storedRouteJob{}, false
 	}
-	timer := time.NewTimer(limit)
-	defer timer.Stop()
 	select {
 	case <-ctx.Done():
 	case <-done:
@@ -229,6 +284,7 @@ func (j *RouteJobs) execute(parent context.Context, job storedRouteJob, generate
 	defer cancel()
 	progress := &routeProgress{ctx: ctx, start: time.Now()}
 	j.active.Store(job.ID, progress)
+	j.signalClaim(job.ID)
 	defer j.active.CompareAndDelete(job.ID, progress)
 	heartDone := make(chan struct{})
 	go func() {

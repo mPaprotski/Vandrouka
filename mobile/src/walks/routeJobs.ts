@@ -29,7 +29,7 @@ function pause(ms: number, signal: AbortSignal) {
 
 // One instance per account and API origin. A new calculation supersedes any
 // older request, even if its network response arrives after cancellation.
-export function createRouteJobs(service: Service, storage: Storage, sleep = pause) {
+export function createRouteJobs(service: Service, storage: Storage, sleep = pause, newKey?: () => Promise<string>) {
   let state: State = {calculation:null,pending:null};
   let revision = 0;
   const listeners = new Set<()=>void>();
@@ -74,10 +74,15 @@ export function createRouteJobs(service: Service, storage: Storage, sleep = paus
     let job = state.pending;
     if (input) {
       // Keep the previous recovery point until the server accepts its replacement.
-      const started = await service.startJob(input,{signal,timeoutMs:30000});
+      // A native transport replay must retain this key. A new calculation gets a fresh one.
+      const key = await newKey?.();
+      check();
+      routeMark('post');
+      const started = await service.startJob(input,{signal,timeoutMs:30000},key);
+      routeMark('accepted');
       check();
       const now = Date.now();
-      job = {request:input,id:started.id,started:now,nextPoll:now+(started.retryAfterMs??1000)};
+      job = {request:input,id:started.id,started:now,nextPoll:now+(started.retryAfterMs??0)};
       await save({...state,pending:job});
     }
     if (!job) throw expired();
@@ -99,6 +104,7 @@ export function createRouteJobs(service: Service, storage: Storage, sleep = paus
       }
       let delay: number;
       try {
+        routeMark('poll');
         const result = await service.pollJob(job.id,{signal,timeoutMs:Math.min(10000,deadline-now)});
         check();
         if (!('pending' in result)) {

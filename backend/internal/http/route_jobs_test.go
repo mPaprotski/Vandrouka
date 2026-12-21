@@ -133,3 +133,34 @@ func TestRouteJobCapacityResponses(t *testing.T) {
 		})
 	}
 }
+
+func TestRouteJobKeyHTTP(t *testing.T) {
+	r := chi.NewRouter()
+	store := &fullRouteJobStore{err: errJobReplay}
+	manager := &RouteJobs{store: store}
+	defer manager.Close()
+	manager.register(context.Background(), r, func(http.ResponseWriter, *http.Request) { t.Error("unexpected generation") })
+	post := func(status int, keys ...string) string {
+		req := httptest.NewRequest("POST", "/v1/routes/jobs", strings.NewReader(`{"start":{"lat":53.9,"lon":27.56},"start_at":"2026-12-12T12:00:00+03:00","budget_minutes":60}`))
+		req.Header.Set("Content-Type", "application/json")
+		for _, key := range keys {
+			req.Header.Add("Idempotency-Key", key)
+		}
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		if w.Code != status {
+			t.Fatalf("status %d: %s", w.Code, w.Body.String())
+		}
+		return w.Body.String()
+	}
+	key := strings.Repeat("a", 48)
+	post(400, key, key)
+	post(400, "bad")
+	post(400, strings.Repeat("g", 48))
+	first := post(202, key)
+	if strings.Contains(first, key) || first != post(202, key) || first == post(202, strings.Repeat("b", 48)) || post(202) == post(202) {
+		t.Fatal("incorrect job identity")
+	}
+	store.err = errJobConflict
+	post(409, key)
+}

@@ -1,3 +1,4 @@
+import { getRandomBytesAsync } from 'expo-crypto';
 import {useSession} from '../auth/SessionProvider';
 import {readSnapshot,writeSnapshot} from '../storage/database';
 import { createContext, useContext, useState, useEffect, useSyncExternalStore, type ReactNode } from 'react';
@@ -26,7 +27,10 @@ export function WalkProvider({ children }: { children: ReactNode }) {
 }
 function ScopedPlanner({children,owner}:{children:ReactNode;owner:number|null}){
   const [draft, setDraft] = useState<Draft>(() => ({ ...initialWalkSchedule('Europe/Minsk'), minutes: '90', budget: '', pace: 'normal', categories: [], useGPS: false, distance: '', stops: '', mode: 'walking' }));
-  const [jobs] = useState(()=>createRouteJobs(api.walks,routeStorage(owner,readSnapshot,writeSnapshot)));
+  const [jobs] = useState(()=>createRouteJobs(api.walks,routeStorage(owner,readSnapshot,writeSnapshot),undefined,async()=>{
+    const bytes=await getRandomBytesAsync(24);
+    return Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
+  }));
   const {calculation,pending:pendingRoute} = useSyncExternalStore(jobs.subscribe,jobs.snapshot,jobs.snapshot);
   useEffect(()=>{void jobs.restore().catch(()=>{});},[jobs]);
   const setCalculation = (value:Calculation)=>{void jobs.select(value).catch(()=>{});};

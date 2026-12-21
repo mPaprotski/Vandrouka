@@ -9,6 +9,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+var errJobReplay = errors.New("route job already admitted")
+var errJobConflict = errors.New("route job key reused with different input")
 var errJobBusy = errors.New("route job capacity exhausted")
 var errJobMissing = errors.New("route job not found")
 var errJobLease = errors.New("route job lease lost")
@@ -65,20 +67,29 @@ func (s postgresRouteJobStore) Enqueue(ctx context.Context, id string, raw []byt
 	b := lockedJobBatch()
 	b.Queue("DELETE FROM route_jobs WHERE state='done' AND expires_at<=clock_timestamp()")
 	var unfinished, stored, retrySeconds int
+	var replay, conflict bool
 	b.Queue(`WITH capacity AS (
  SELECT count(*) FILTER (WHERE state <> 'done') AS unfinished, count(*) AS stored,
  GREATEST(1, ceil(extract(epoch FROM min(expires_at) - clock_timestamp())))::int AS retry
  FROM route_jobs
+ ), prior AS (
+ SELECT request=$2::bytea AS identical FROM route_jobs WHERE id=$1::text
  ), admitted AS (
  INSERT INTO route_jobs(id,request)
- SELECT $1::text,$2::bytea FROM capacity WHERE unfinished<$3 AND stored<$4
+ SELECT $1::text,$2::bytea FROM capacity WHERE unfinished<$3 AND stored<$4 AND NOT EXISTS (SELECT 1 FROM prior)
  )
- SELECT unfinished,stored,retry FROM capacity`, id, raw, maxUnfinishedRouteJobs, maxStoredRouteJobs).QueryRow(func(row pgx.Row) error {
-		return row.Scan(&unfinished, &stored, &retrySeconds)
+ SELECT unfinished,stored,retry, EXISTS(SELECT FROM prior WHERE identical), EXISTS(SELECT FROM prior WHERE NOT identical) FROM capacity`, id, raw, maxUnfinishedRouteJobs, maxStoredRouteJobs).QueryRow(func(row pgx.Row) error {
+		return row.Scan(&unfinished, &stored, &retrySeconds, &replay, &conflict)
 	})
 	// Close drains every response, including deferred errors at commit.
 	if err := s.pool.SendBatch(ctx, b).Close(); err != nil {
 		return err
+	}
+	if replay {
+		return errJobReplay
+	}
+	if conflict {
+		return errJobConflict
 	}
 	if stored >= maxStoredRouteJobs {
 		return &resultCapacityError{retrySeconds: retrySeconds}
@@ -134,7 +145,7 @@ func (s postgresRouteJobStore) Renew(ctx context.Context, j storedRouteJob) erro
 }
 func (s postgresRouteJobStore) Finish(ctx context.Context, j storedRouteJob, status int, body []byte) error {
 	tag, err := s.pool.Exec(ctx, `UPDATE route_jobs SET state='done',lease_until=NULL,status=$3,result=$4,expires_at=clock_timestamp()+INTERVAL '5 minutes'
- WHERE id=$1 AND generation=$2 AND state='running' AND lease_until>clock_timestamp()`, j.ID, j.Generation, status, body)
+ WHERE id=$1 AND generation=$2 AND state='running' AND lease_until>clock_timestamp()`, pgx.QueryExecModeExec, j.ID, j.Generation, status, body)
 	if err == nil && tag.RowsAffected() != 1 {
 		return errJobLease
 	}
