@@ -116,7 +116,7 @@ func scanCard(row pgx.Row, prefix []any) (places.Place, error) {
 
 // Keep empty cities in the same snapshot. Exec avoids preparing on cold connections.
 const routeCatalogSQL = "SELECT city.id,city.slug,city.name,city.center_lat,city.center_lon,city.timezone,card.* FROM cities city LEFT JOIN LATERAL (" +
-	routePlaceSelect + "WHERE c.id=city.id AND p.is_active) card(id,slug,city_slug) ON true WHERE city.slug=$1 ORDER BY card.importance DESC,card.slug"
+	routePlaceSelect + "WHERE c.id=city.id AND p.is_active AND NOT p.requires_booking) card(id,slug,city_slug) ON true WHERE city.slug=$1 ORDER BY card.importance DESC,card.slug"
 
 func (s *Catalog) RouteCatalog(ctx context.Context, slug string) ([]places.City, []places.Place, error) {
 	rows, err := s.pool.Query(ctx, routeCatalogSQL, pgx.QueryExecModeExec, slug)

@@ -7,12 +7,15 @@ import (
 	"net/http/httptest"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 	"github.com/yourname/vandrouka/backend/internal/importer"
+	"github.com/yourname/vandrouka/backend/internal/places"
 	"github.com/yourname/vandrouka/backend/internal/planner"
 	"github.com/yourname/vandrouka/backend/internal/routes"
 	"github.com/yourname/vandrouka/backend/internal/store"
@@ -44,8 +47,9 @@ func TestCatalogIntegration(t *testing.T) {
 	if err := importer.Import(ctx, pool, "minsk", data, time.Date(2026, 10, 13, 12, 0, 0, 0, time.UTC)); err != nil {
 		t.Fatal(err)
 	}
-	catalog := store.NewCatalog(pool)
-	tx, err := pool.Begin(ctx)
+	// Other integration packages insert temporary places concurrently. Compare
+	// the two catalog queries against the same snapshot.
+	tx, err := pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,16 +61,27 @@ func TestCatalogIntegration(t *testing.T) {
 	if err != nil || len(found) != 1 || found[0].Slug != "empty-route-city" || len(none) != 0 {
 		t.Fatalf("empty city %v: %v", found, err)
 	}
-	if err := tx.Rollback(ctx); err != nil {
-		t.Fatal(err)
-	}
+	catalog := store.NewCatalog(tx)
 	cities, cards, err := catalog.RouteCatalog(ctx, "minsk")
 	if err != nil || len(cities) != 1 || cities[0].Slug != "minsk" || cities[0].Timezone != "Europe/Minsk" {
 		t.Fatalf("route city %v: %v", cities, err)
 	}
 	legacy, err := catalog.ListActivePlaces(ctx, "minsk")
-	if err != nil || len(cards) == 0 || len(cards) != len(legacy) {
-		t.Fatalf("route catalog count: %v", err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Booking-only museums stay visible in the public catalog but cannot be
+	// promised as spontaneous stops by the route service.
+	before := len(legacy)
+	legacy = slices.DeleteFunc(legacy, func(p places.Place) bool {
+		switch p.Slug {
+		case "minsk-n2611576871", "minsk-n3286420728", "minsk-n9043846194":
+			return true
+		}
+		return false
+	})
+	if before-len(legacy) != 3 || len(cards) == 0 || len(cards) != len(legacy) {
+		t.Fatalf("public=%d booking=%d route=%d", before, before-len(legacy), len(cards))
 	}
 	for i := range legacy {
 		if !reflect.DeepEqual(planner.FromCatalogPlace(legacy[i]), planner.FromCatalogPlace(cards[i])) {
@@ -83,6 +98,9 @@ func TestCatalogIntegration(t *testing.T) {
 	if err != nil || len(missing) != 0 || len(empty) != 0 {
 		t.Fatalf("missing city: %v", err)
 	}
+	if err := tx.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
 	router := chi.NewRouter()
 	RegisterCatalog(router, store.NewCatalog(pool))
 	for _, tc := range []struct {
@@ -91,7 +109,7 @@ func TestCatalogIntegration(t *testing.T) {
 		contains string
 	}{
 		{"/v1/cities", 200, `"timezone":"Europe/Minsk"`},
-		{"/v1/cities/minsk/categories", 200, `"places_count":8`},
+		{"/v1/cities/minsk/categories", 200, `"places_count":18`},
 		{"/v1/cities/minsk/places?category=museums", 200, `"name":"Национальный художественный музей"`},
 		{"/v1/cities/minsk/places?q=ПОБЕДЫ", 200, `"slug":"victory-square"`},
 		{"/v1/cities/minsk/places?q=%25", 200, `"places":[]`},

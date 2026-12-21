@@ -634,5 +634,1578 @@
         "title": "Википедия"
       }
     ]
+  },
+  "minsk/trostenets-gates": {
+    "address": "Минск, Шабаны, улица Селицкого",
+    "summary": "Скульптурная композиция у входа в мемориал «Тростенец».",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/node/3501427777",
+        "title": "OpenStreetMap"
+      }
+    ]
+  },
+  "minsk/trostenets-wagon": {
+    "address": "Минск, Шабаны, мемориал «Тростенец»",
+    "summary": "Железнодорожный вагон на территории мемориального комплекса.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/node/6347910719",
+        "title": "OpenStreetMap"
+      }
+    ]
+  },
+  "minsk/sukharevo-family": {
+    "address": "Минск, Сухарево, Семейный сквер",
+    "summary": "Зелёный уголок Сухарево у лесопарка Медвежино.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/653312576",
+        "title": "OpenStreetMap"
+      }
+    ]
+  },
+  "minsk/medvezhino": {
+    "address": "Минск, Сухарево, лесопарк Медвежино",
+    "summary": "Лесные дорожки у кварталов Сухарево.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/node/4724065790",
+        "title": "OpenStreetMap"
+      }
+    ]
+  },
+  "minsk/luzhok": {
+    "address": "Минск, Ангарская, сквер «Лужок»",
+    "summary": "Небольшой сквер для короткой прогулки в районе Ангарской.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/1280780812",
+        "title": "OpenStreetMap"
+      }
+    ]
+  },
+  "minsk/angarskaya-forest": {
+    "address": "Минск, Ангарская, лесопарк Ангарская-2",
+    "summary": "Участок леса рядом с жилыми кварталами Ангарской.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/23408977",
+        "title": "OpenStreetMap"
+      }
+    ]
+  },
+  "minsk/novinki-convent": {
+    "address": "Минск, Новинки, улица Выготского, 2",
+    "summary": "Вид на монастырский ансамбль в Новинках со стороны улицы.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/257150552",
+        "title": "OpenStreetMap"
+      }
+    ]
+  },
+  "minsk/novinki-ornament": {
+    "address": "Минск, Новинки",
+    "summary": "Уличное искусство в Новинках.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/node/10921520484",
+        "title": "OpenStreetMap"
+      }
+    ]
+  },
+  "minsk/minsk-w23554339": {
+    "address": "Минск, ориентир — Ташкентская улица",
+    "summary": "Парк назван в честь девяти веков Минска.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/23554339",
+        "title": "OpenStreetMap"
+      },
+      {
+        "kind": "encyclopedia",
+        "url": "https://be.wikipedia.org/wiki/Парк_імя_900-годдзя_Мінска",
+        "title": "Википедия · be"
+      }
+    ]
+  },
+  "minsk/minsk-w23554990": {
+    "address": "Минск, ориентир — улица Семёнова",
+    "summary": "Зелёная часть бывшей Германовки.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/23554990",
+        "title": "OpenStreetMap"
+      }
+    ]
+  },
+  "minsk/minsk-w23558822": {
+    "address": "Минск, ориентир — улица Жудро",
+    "summary": "У парка на западе Минска сохранилось советское юбилейное название.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/23558822",
+        "title": "OpenStreetMap"
+      },
+      {
+        "kind": "encyclopedia",
+        "url": "https://be.wikipedia.org/wiki/Парк_імя_60-годдзя_Вялікага_Кастрычніка_(Мінск)",
+        "title": "Википедия · be"
+      }
+    ]
+  },
+  "minsk/minsk-w23558836": {
+    "address": "Минск, ориентир — улица Данилы Сердича",
+    "summary": "В названии сквера подсказка для прогулки.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/23558836",
+        "title": "OpenStreetMap"
+      }
+    ]
+  },
+  "minsk/minsk-w23973853": {
+    "address": "Минск, ориентир — улица Малявки",
+    "summary": "Парк в Серебрянке выходит к Чижовскому водохранилищу.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/23973853",
+        "title": "OpenStreetMap"
+      },
+      {
+        "kind": "encyclopedia",
+        "url": "https://be.wikipedia.org/wiki/Парк_імя_Грэкавай_Н.Р.",
+        "title": "Википедия · be"
+      }
+    ]
+  },
+  "minsk/minsk-w25972122": {
+    "address": "Минск, ориентир — улица Якубовского",
+    "summary": "Сквер рядом с улицей Якубовского удобно включить в прогулку по Западу.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/25972122",
+        "title": "OpenStreetMap"
+      }
+    ]
+  },
+  "minsk/minsk-w30182591": {
+    "address": "Минск, ориентир — улица Киселёва",
+    "summary": "Уголок старой Сторожёвки у улицы Киселёва.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/30182591",
+        "title": "OpenStreetMap"
+      },
+      {
+        "kind": "encyclopedia",
+        "url": "https://be.wikipedia.org/wiki/Сцяпанаўскі_сад",
+        "title": "Википедия · be"
+      }
+    ]
+  },
+  "minsk/minsk-w36129498": {
+    "address": "Минск, ориентир — улица Куприянова",
+    "summary": "Название сквера напоминает о лютеранском кладбище Минска.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/36129498",
+        "title": "OpenStreetMap"
+      },
+      {
+        "kind": "encyclopedia",
+        "url": "https://be.wikipedia.org/wiki/Лютэранскі_сквер",
+        "title": "Википедия · be"
+      }
+    ]
+  },
+  "minsk/minsk-w41179005": {
+    "address": "Минск, ориентир — улица Болеслава Берута",
+    "summary": "Тучинский сквер связан с историческим названием Тучинка.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/41179005",
+        "title": "OpenStreetMap"
+      },
+      {
+        "kind": "encyclopedia",
+        "url": "https://be.wikipedia.org/wiki/Тучынскі_сквер",
+        "title": "Википедия · be"
+      }
+    ]
+  },
+  "minsk/minsk-w41181179": {
+    "address": "Минск, ориентир — Татарская улица",
+    "summary": "Татарская улица и сквер хранят память о минских татарах.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/41181179",
+        "title": "OpenStreetMap"
+      },
+      {
+        "kind": "encyclopedia",
+        "url": "https://be.wikipedia.org/wiki/Татарскі_сквер",
+        "title": "Википедия · be"
+      }
+    ]
+  },
+  "minsk/minsk-w41181295": {
+    "address": "Минск, ориентир — Белорусская улица",
+    "summary": "Сквер у Белорусской улицы носит имя старого предместья Ляховка.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/41181295",
+        "title": "OpenStreetMap"
+      },
+      {
+        "kind": "encyclopedia",
+        "url": "https://be.wikipedia.org/wiki/Ляхаўскі_сквер",
+        "title": "Википедия · be"
+      }
+    ]
+  },
+  "minsk/minsk-w58774364": {
+    "address": "Минск, ориентир — Лесопарковая улица",
+    "summary": "В Степянке лес подступает к жилым улицам.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/58774364",
+        "title": "OpenStreetMap"
+      }
+    ]
+  },
+  "minsk/minsk-w61750189": {
+    "address": "Минск, ориентир — Каховская улица",
+    "summary": "Название сквера перекликается с соседней Киевской улицей.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/61750189",
+        "title": "OpenStreetMap"
+      },
+      {
+        "kind": "encyclopedia",
+        "url": "https://be.wikipedia.org/wiki/Кіеўскі_сквер_(Мінск)",
+        "title": "Википедия · be"
+      }
+    ]
+  },
+  "minsk/minsk-w64192856": {
+    "address": "Минск, ориентир — 1-й переулок Крыловича",
+    "summary": "Котовка сохранила название местности среди минской частной застройки.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/64192856",
+        "title": "OpenStreetMap"
+      }
+    ]
+  },
+  "minsk/minsk-w66832236": {
+    "address": "Минск, ориентир — Первомайская улица",
+    "summary": "Сквер назван в честь Симона Боливара, одного из лидеров борьбы за независимость в Южной Америке.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/66832236",
+        "title": "OpenStreetMap"
+      },
+      {
+        "kind": "encyclopedia",
+        "url": "https://be.wikipedia.org/wiki/Сквер_імя_Сымона_Балівара",
+        "title": "Википедия · be"
+      }
+    ]
+  },
+  "minsk/minsk-w75258075": {
+    "address": "Минск, ориентир — улица Курчатова",
+    "summary": "Зелёная зона у университетского квартала носит имя физика Игоря Курчатова.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/75258075",
+        "title": "OpenStreetMap"
+      }
+    ]
+  },
+  "minsk/minsk-w80243457": {
+    "address": "Минск, ориентир — улица Белецкого",
+    "summary": "Парк между Малиновкой, Брилевичами и Юго-Западом тянется вдоль воды.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/80243457",
+        "title": "OpenStreetMap"
+      },
+      {
+        "kind": "encyclopedia",
+        "url": "https://be.wikipedia.org/wiki/Парк_імя_Міхаіла_Паўлава",
+        "title": "Википедия · be"
+      }
+    ]
+  },
+  "minsk/minsk-w85666957": {
+    "address": "Минск, ориентир — улица Ванеева",
+    "summary": "Омар Хайям известен как поэт и математик.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/85666957",
+        "title": "OpenStreetMap"
+      }
+    ]
+  },
+  "minsk/minsk-w85693965": {
+    "address": "Минск, ориентир — улица Горовца",
+    "summary": "Парк в Серебрянке назван в честь кыргызского писателя Чингиза Айтматова.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/85693965",
+        "title": "OpenStreetMap"
+      },
+      {
+        "kind": "encyclopedia",
+        "url": "https://be.wikipedia.org/wiki/Парк_імя_Чынгіза_Айтматава",
+        "title": "Википедия · be"
+      }
+    ]
+  },
+  "minsk/minsk-w95616800": {
+    "address": "Минск, ориентир — улица Притыцкого",
+    "summary": "Тивали сохранил название деревни, вошедшей в город.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/95616800",
+        "title": "OpenStreetMap"
+      },
+      {
+        "kind": "encyclopedia",
+        "url": "https://be.wikipedia.org/wiki/Парк_Цівалі_(Мінск)",
+        "title": "Википедия · be"
+      }
+    ]
+  },
+  "minsk/minsk-w99871532": {
+    "address": "Минск, ориентир — улица Немига",
+    "summary": "Сквер посвящён японскому городу-побратиму Минска.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/99871532",
+        "title": "OpenStreetMap"
+      },
+      {
+        "kind": "encyclopedia",
+        "url": "https://be.wikipedia.org/wiki/Сэндайскі_сквер",
+        "title": "Википедия · be"
+      }
+    ]
+  },
+  "minsk/minsk-w99883134": {
+    "address": "Минск, ориентир — улица Киселёва",
+    "summary": "Название сквера напоминает о Сторожёвке.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/99883134",
+        "title": "OpenStreetMap"
+      },
+      {
+        "kind": "encyclopedia",
+        "url": "https://be.wikipedia.org/wiki/Старажоўскі_сквер",
+        "title": "Википедия · be"
+      }
+    ]
+  },
+  "minsk/minsk-w99885181": {
+    "address": "Минск, ориентир — улица Куприянова",
+    "summary": "Сквер хранит старое название Малое Медвежино.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/99885181",
+        "title": "OpenStreetMap"
+      },
+      {
+        "kind": "encyclopedia",
+        "url": "https://be.wikipedia.org/wiki/Маламядзвежынскі_сквер",
+        "title": "Википедия · be"
+      }
+    ]
+  },
+  "minsk/minsk-w100144265": {
+    "address": "Минск, ориентир — переулок Клумова",
+    "summary": "Антоновский парк расположен на Слепянской водной системе.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/100144265",
+        "title": "OpenStreetMap"
+      },
+      {
+        "kind": "encyclopedia",
+        "url": "https://be.wikipedia.org/wiki/Антонаўскі_парк",
+        "title": "Википедия · be"
+      }
+    ]
+  },
+  "minsk/minsk-w101975595": {
+    "address": "Минск, ориентир — Берестянская улица",
+    "summary": "Сквер назван в честь китайского города Чанчунь.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/101975595",
+        "title": "OpenStreetMap"
+      },
+      {
+        "kind": "encyclopedia",
+        "url": "https://be.wikipedia.org/wiki/Сквер_горада-пабраціма_Чанчунь",
+        "title": "Википедия · be"
+      }
+    ]
+  },
+  "minsk/minsk-w112761003": {
+    "address": "Минск, ориентир — улица Папанина",
+    "summary": "Сквер среди кварталов Грушевки.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/112761003",
+        "title": "OpenStreetMap"
+      },
+      {
+        "kind": "encyclopedia",
+        "url": "https://be.wikipedia.org/wiki/Грушаўскі_сквер",
+        "title": "Википедия · be"
+      }
+    ]
+  },
+  "minsk/minsk-w173144420": {
+    "address": "Минск, ориентир — Жасминовая улица",
+    "summary": "Название парка у Жасминовой улицы предлагает тему прогулки.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/173144420",
+        "title": "OpenStreetMap"
+      }
+    ]
+  },
+  "minsk/minsk-w256078918": {
+    "address": "Минск, ориентир — улица Седых",
+    "summary": "Парк в Зелёном Луге вытянулся вдоль Слепянской водной системы.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/256078918",
+        "title": "OpenStreetMap"
+      }
+    ]
+  },
+  "minsk/minsk-w550454929": {
+    "address": "Минск, ориентир — Экологическая тропа",
+    "summary": "Парк у Лошицкого водохранилища интересен рельефом.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/550454929",
+        "title": "OpenStreetMap"
+      },
+      {
+        "kind": "encyclopedia",
+        "url": "https://be.wikipedia.org/wiki/Курасоўшчына_(парк)",
+        "title": "Википедия · be"
+      }
+    ]
+  },
+  "minsk/minsk-w551728865": {
+    "address": "Минск, ориентир — улица Веры Хоружей",
+    "summary": "Комаровский сквер находится в оживлённой части Минска рядом с рынком.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/551728865",
+        "title": "OpenStreetMap"
+      }
+    ]
+  },
+  "minsk/minsk-w1073996097": {
+    "address": "Минск, ориентир — Университетский проезд",
+    "summary": "Экопарк у Университетского проезда подходит для наблюдения за птицами.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/1073996097",
+        "title": "OpenStreetMap"
+      }
+    ]
+  },
+  "minsk/minsk-w1309486884": {
+    "address": "Минск, ориентир — улица Притыцкого",
+    "summary": "Небольшой парк вдоль улицы Притыцкого.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/1309486884",
+        "title": "OpenStreetMap"
+      }
+    ]
+  },
+  "minsk/minsk-w1498381942": {
+    "address": "Минск, ориентир — проспект Рокоссовского",
+    "summary": "Сквер в Серебрянке объединяет скульптуры на тему зодиака.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/1498381942",
+        "title": "OpenStreetMap"
+      }
+    ]
+  },
+  "minsk/minsk-w1504557599": {
+    "address": "Минск, ориентир — улица Свердлова",
+    "summary": "Сквер у улицы Свердлова носит имя поэта Алишера Навои.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/1504557599",
+        "title": "OpenStreetMap"
+      }
+    ]
+  },
+  "minsk/minsk-w503424089": {
+    "address": "Минск, ориентир — улица Евфросиньи Полоцкой",
+    "summary": "Сквер назван в честь полоцкой просветительницы Евфросинии.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/503424089",
+        "title": "OpenStreetMap"
+      }
+    ]
+  },
+  "minsk/minsk-n249843013": {
+    "address": "Минск, ориентир — Партизанский проспект",
+    "summary": "Монумент посвящён белорусским партизанам.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/node/249843013",
+        "title": "OpenStreetMap"
+      }
+    ]
+  },
+  "minsk/minsk-n255310414": {
+    "address": "Минск, ориентир — улица Мельникайте",
+    "summary": "Мемориал в память о жертвах Минского гетто.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/node/255310414",
+        "title": "OpenStreetMap"
+      },
+      {
+        "kind": "encyclopedia",
+        "url": "https://be.wikipedia.org/wiki/Яма_(мемарыял)",
+        "title": "Википедия · be"
+      }
+    ]
+  },
+  "minsk/minsk-n255409919": {
+    "address": "Минск, ориентир — Красноармейская улица",
+    "summary": "Танк на постаменте напоминает об освобождении Минска в 1944 году.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/node/255409919",
+        "title": "OpenStreetMap"
+      },
+      {
+        "kind": "encyclopedia",
+        "url": "https://be.wikipedia.org/wiki/Помнік_танкістам_(Мінск)",
+        "title": "Википедия · be"
+      }
+    ]
+  },
+  "minsk/minsk-n281922153": {
+    "address": "Минск, ориентир — проспект Победителей",
+    "summary": "Мемориал у Немиги посвящён людям, погибшим в давке 30 мая 1999 года.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/node/281922153",
+        "title": "OpenStreetMap"
+      },
+      {
+        "kind": "encyclopedia",
+        "url": "https://be.wikipedia.org/wiki/Мемарыял_ахвярам_трагедыі_на_Нямізе",
+        "title": "Википедия · be"
+      }
+    ]
+  },
+  "minsk/minsk-n281922214": {
+    "address": "Минск, ориентир — Старовиленская улица",
+    "summary": "Памятник украинскому поэту и художнику Тарасу Шевченко.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/node/281922214",
+        "title": "OpenStreetMap"
+      },
+      {
+        "kind": "encyclopedia",
+        "url": "https://en.wikipedia.org/wiki/Legacy_of_Taras_Shevchenko",
+        "title": "Википедия · en"
+      }
+    ]
+  },
+  "minsk/minsk-n3000212084": {
+    "address": "Минск, ориентир — улица Якубовского",
+    "summary": "Скульптура торговца у улицы Якубовского.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/node/3000212084",
+        "title": "OpenStreetMap"
+      }
+    ]
+  },
+  "minsk/minsk-n5737200557": {
+    "address": "Минск, ориентир — проспект Дзержинского",
+    "summary": "Зубр на проспекте Дзержинского.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/node/5737200557",
+        "title": "OpenStreetMap"
+      }
+    ]
+  },
+  "minsk/minsk-n462266691": {
+    "address": "Минск, ориентир — улица Кирова",
+    "summary": "Героиня Михайловского сквера держит зонтик с отверстиями.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/node/462266691",
+        "title": "OpenStreetMap"
+      },
+      {
+        "kind": "encyclopedia",
+        "url": "https://be.wikipedia.org/wiki/Дзяўчынка_з_парасонам",
+        "title": "Википедия · be"
+      }
+    ]
+  },
+  "minsk/minsk-n4794918411": {
+    "address": "Минск, ориентир — улица Козлова",
+    "summary": "В центре небольшой городской сцены девочка с лейкой.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/node/4794918411",
+        "title": "OpenStreetMap"
+      }
+    ]
+  },
+  "minsk/minsk-n462269275": {
+    "address": "Минск, ориентир — Советская улица",
+    "summary": "Колокол у Красного костёла напоминает об атомной бомбардировке Нагасаки.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/node/462269275",
+        "title": "OpenStreetMap"
+      },
+      {
+        "kind": "encyclopedia",
+        "url": "https://be.wikipedia.org/wiki/Звон_Нагасакі",
+        "title": "Википедия · be"
+      }
+    ]
+  },
+  "minsk/minsk-n462276201": {
+    "address": "Минск, ориентир — Советская улица",
+    "summary": "Памятник обращает внимание на людей, создававших город.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/node/462276201",
+        "title": "OpenStreetMap"
+      }
+    ]
+  },
+  "minsk/minsk-n4793948053": {
+    "address": "Минск, ориентир — улица Клумова",
+    "summary": "Небольшая скульптура возле улицы Клумова.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/node/4793948053",
+        "title": "OpenStreetMap"
+      }
+    ]
+  },
+  "minsk/minsk-n1180858933": {
+    "address": "Минск, ориентир — улица Максима Богдановича",
+    "summary": "Скульптура посвящена белорусскому художнику Язепу Дроздовичу.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/node/1180858933",
+        "title": "OpenStreetMap"
+      },
+      {
+        "kind": "encyclopedia",
+        "url": "https://be.wikipedia.org/wiki/Помнік_Язэпу_Драздовічу_(Мінск)",
+        "title": "Википедия · be"
+      }
+    ]
+  },
+  "minsk/minsk-n2618464596": {
+    "address": "Минск, ориентир — Белорусская улица",
+    "summary": "Стена с надписями поклонников Виктора Цоя.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/node/2618464596",
+        "title": "OpenStreetMap"
+      },
+      {
+        "kind": "encyclopedia",
+        "url": "https://be.wikipedia.org/wiki/Сцяна_Цоя",
+        "title": "Википедия · be"
+      }
+    ]
+  },
+  "minsk/minsk-n2758574963": {
+    "address": "Минск, ориентир — улица Кирилла и Мефодия",
+    "summary": "Скульптура напоминает о торговых традициях старого Минска.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/node/2758574963",
+        "title": "OpenStreetMap"
+      },
+      {
+        "kind": "encyclopedia",
+        "url": "https://be.wikipedia.org/wiki/Гарадскія_шалі_(Мінск)",
+        "title": "Википедия · be"
+      }
+    ]
+  },
+  "minsk/minsk-n3223251273": {
+    "address": "Минск, ориентир — улица Сурганова",
+    "summary": "Уличная композиция соединяет тему цирковой ловкости и хрупкого бумажного кораблика.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/node/3223251273",
+        "title": "OpenStreetMap"
+      }
+    ]
+  },
+  "minsk/minsk-n3642755893": {
+    "address": "Минск, ориентир — улица Максима Богдановича",
+    "summary": "Памятник автору сборника «Вянок».",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/node/3642755893",
+        "title": "OpenStreetMap"
+      },
+      {
+        "kind": "encyclopedia",
+        "url": "https://be.wikipedia.org/wiki/Помнік_Максіму_Багдановічу",
+        "title": "Википедия · be"
+      }
+    ]
+  },
+  "minsk/minsk-n4297694871": {
+    "address": "Минск, ориентир — улица Веры Хоружей",
+    "summary": "У Комаровского рынка фотограф готовится сделать снимок.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/node/4297694871",
+        "title": "OpenStreetMap"
+      }
+    ]
+  },
+  "minsk/minsk-n4297694874": {
+    "address": "Минск, ориентир — улица Веры Хоружей",
+    "summary": "Скульптурный портрет продавщицы на Комаровке.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/node/4297694874",
+        "title": "OpenStreetMap"
+      }
+    ]
+  },
+  "minsk/minsk-n4310658822": {
+    "address": "Минск, ориентир — Канатный переулок",
+    "summary": "Мельница напоминает о Переспе, малой реке Минска.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/node/4310658822",
+        "title": "OpenStreetMap"
+      }
+    ]
+  },
+  "minsk/minsk-n4437402021": {
+    "address": "Минск, ориентир — площадь Свободы",
+    "summary": "Две фигуры на площади Свободы объединяют драматурга и композитора, работавших над «Идиллией».",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/node/4437402021",
+        "title": "OpenStreetMap"
+      }
+    ]
+  },
+  "minsk/minsk-n4546838641": {
+    "address": "Минск, ориентир — Академическая улица",
+    "summary": "У ленты Мёбиуса только одна сторона.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/node/4546838641",
+        "title": "OpenStreetMap"
+      }
+    ]
+  },
+  "minsk/minsk-n4711338416": {
+    "address": "Минск, ориентир — улица Городской Вал",
+    "summary": "Городовой на улице Городской Вал.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/node/4711338416",
+        "title": "OpenStreetMap"
+      }
+    ]
+  },
+  "minsk/minsk-n4808937121": {
+    "address": "Минск, ориентир — Революционная улица",
+    "summary": "Необычный арт-объект на Революционной улице.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/node/4808937121",
+        "title": "OpenStreetMap"
+      }
+    ]
+  },
+  "minsk/minsk-n7031518650": {
+    "address": "Минск, ориентир — проспект Победителей",
+    "summary": "Здесь находилось укреплённое ядро древнего Минска.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/node/7031518650",
+        "title": "OpenStreetMap"
+      }
+    ]
+  },
+  "minsk/minsk-n9724521917": {
+    "address": "Минск, ориентир — улица Свердлова",
+    "summary": "Парадная арка стадиона «Динамо».",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/node/9724521917",
+        "title": "OpenStreetMap"
+      }
+    ]
+  },
+  "minsk/minsk-w23585757": {
+    "address": "Минск, ориентир — улица Тимирязева",
+    "summary": "Мемориал в Масюковщине посвящён погибшим узникам лагеря военнопленных.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/23585757",
+        "title": "OpenStreetMap"
+      }
+    ]
+  },
+  "minsk/minsk-w99884355": {
+    "address": "Минск, ориентир — Коллекторная улица",
+    "summary": "Парк на месте бывшего еврейского кладбища.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/99884355",
+        "title": "OpenStreetMap"
+      }
+    ]
+  },
+  "minsk/minsk-n2897094559": {
+    "address": "Минск, ориентир — Солнечная улица",
+    "summary": "Памятник братьям Сенько у Солнечной улицы.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/node/2897094559",
+        "title": "OpenStreetMap"
+      }
+    ]
+  },
+  "minsk/minsk-n281595916": {
+    "address": "Минск, ориентир — улица Кирова",
+    "summary": "Здесь ставят спектакли с куклами для детей и взрослых. В маршрут входит только осмотр с улицы.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/node/281595916",
+        "title": "OpenStreetMap"
+      },
+      {
+        "kind": "encyclopedia",
+        "url": "https://be.wikipedia.org/wiki/Беларускі_дзяржаўны_тэатр_лялек",
+        "title": "Википедия · be"
+      }
+    ]
+  },
+  "minsk/minsk-n281922216": {
+    "address": "Минск, ориентир — улица Кропоткина",
+    "summary": "Театр знакомит зрителей с современной белорусской драматургией. В маршрут входит только осмотр с улицы.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/node/281922216",
+        "title": "OpenStreetMap"
+      },
+      {
+        "kind": "encyclopedia",
+        "url": "https://be.wikipedia.org/wiki/Рэспубліканскі_тэатр_беларускай_драматургіі",
+        "title": "Википедия · be"
+      }
+    ]
+  },
+  "minsk/minsk-n306064857": {
+    "address": "Минск, ориентир — улица Румянцева",
+    "summary": "Дом литератора напоминает о писательской жизни Минска. В маршрут входит только осмотр с улицы.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/node/306064857",
+        "title": "OpenStreetMap"
+      }
+    ]
+  },
+  "minsk/minsk-n306065148": {
+    "address": "Минск, проспект Независимости, 50",
+    "summary": "Концертное здание на площади Якуба Коласа. В маршрут входит только осмотр с улицы.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/node/306065148",
+        "title": "OpenStreetMap"
+      },
+      {
+        "kind": "official",
+        "url": "https://philharmonic.by/",
+        "title": "Сайт организации"
+      }
+    ]
+  },
+  "minsk/minsk-n3660336221": {
+    "address": "Минск, проспект Независимости, 32",
+    "summary": "Круглый объём цирка выделяется среди протяжённых фасадов проспекта. В маршрут входит только осмотр с улицы.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/node/3660336221",
+        "title": "OpenStreetMap"
+      },
+      {
+        "kind": "official",
+        "url": "http://circus.by",
+        "title": "Сайт организации"
+      }
+    ]
+  },
+  "minsk/minsk-w25324614": {
+    "address": "Минск, улица Козлова, 17",
+    "summary": "Молодёжный театр работает на улице Козлова. В маршрут входит только осмотр с улицы.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/25324614",
+        "title": "OpenStreetMap"
+      },
+      {
+        "kind": "official",
+        "url": "https://bgmteatr.by/be/home-by/",
+        "title": "Сайт организации"
+      },
+      {
+        "kind": "encyclopedia",
+        "url": "https://be.wikipedia.org/wiki/Беларускі_дзяржаўны_маладзёжны_тэатр",
+        "title": "Википедия · be"
+      }
+    ]
+  },
+  "minsk/minsk-w25327618": {
+    "address": "Минск, улица Энгельса, 26",
+    "summary": "Минская сцена для юных зрителей. В маршрут входит только осмотр с улицы.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/25327618",
+        "title": "OpenStreetMap"
+      },
+      {
+        "kind": "official",
+        "url": "https://beltuz.by/",
+        "title": "Сайт организации"
+      },
+      {
+        "kind": "encyclopedia",
+        "url": "https://be.wikipedia.org/wiki/Беларускі_дзяржаўны_акадэмічны_тэатр_юнага_гледача",
+        "title": "Википедия · be"
+      }
+    ]
+  },
+  "minsk/minsk-w25327619": {
+    "address": "Минск, улица Энгельса, 7",
+    "summary": "Купаловский театр рядом с Александровским сквером. В маршрут входит только осмотр с улицы.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/25327619",
+        "title": "OpenStreetMap"
+      },
+      {
+        "kind": "encyclopedia",
+        "url": "https://be.wikipedia.org/wiki/Нацыянальны_акадэмічны_тэатр_імя_Янкі_Купалы",
+        "title": "Википедия · be"
+      }
+    ]
+  },
+  "minsk/minsk-w25327624": {
+    "address": "Минск, Интернациональная улица, 30",
+    "summary": "Здесь готовят профессиональных музыкантов. В маршрут входит только осмотр с улицы.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/25327624",
+        "title": "OpenStreetMap"
+      },
+      {
+        "kind": "encyclopedia",
+        "url": "https://ru.wikipedia.org/wiki/Белорусская_государственная_академия_музыки",
+        "title": "Википедия · ru"
+      }
+    ]
+  },
+  "minsk/minsk-w25387470": {
+    "address": "Минск, улица Володарского, 5",
+    "summary": "Театр имени Горького занимает перестроенное здание бывшей хоральной синагоги. В маршрут входит только осмотр с улицы.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/25387470",
+        "title": "OpenStreetMap"
+      },
+      {
+        "kind": "encyclopedia",
+        "url": "https://be.wikipedia.org/wiki/Нацыянальны_акадэмічны_драматычны_тэатр_імя_Максіма_Горкага",
+        "title": "Википедия · be"
+      }
+    ]
+  },
+  "minsk/minsk-w25388610": {
+    "address": "Минск, улица Мясникова, 44",
+    "summary": "На площади Франтишка Богушевича можно рассмотреть здание музыкального театра. В маршрут входит только осмотр с улицы.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/25388610",
+        "title": "OpenStreetMap"
+      },
+      {
+        "kind": "official",
+        "url": "https://musicaltheatre.by/",
+        "title": "Сайт организации"
+      },
+      {
+        "kind": "encyclopedia",
+        "url": "https://be.wikipedia.org/wiki/Беларускі_дзяржаўны_акадэмічны_музычны_тэатр",
+        "title": "Википедия · be"
+      }
+    ]
+  },
+  "minsk/minsk-w25389531": {
+    "address": "Минск, ориентир — Московская улица",
+    "summary": "Театр эстрады на Московской улице. В маршрут входит только осмотр с улицы.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/25389531",
+        "title": "OpenStreetMap"
+      }
+    ]
+  },
+  "minsk/minsk-w292848094": {
+    "address": "Минск, проспект Победителей, 111",
+    "summary": "Спортивный комплекс на проспекте Победителей. В маршрут входит только осмотр с улицы.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/292848094",
+        "title": "OpenStreetMap"
+      },
+      {
+        "kind": "encyclopedia",
+        "url": "https://be.wikipedia.org/wiki/Мінск-Арэна",
+        "title": "Википедия · be"
+      }
+    ]
+  },
+  "minsk/minsk-w25394067": {
+    "address": "Минск, улица Космонавтов, 24",
+    "summary": "Храм в Малиновке посвящён Серафиму Саровскому. В маршрут входит только осмотр с улицы.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/25394067",
+        "title": "OpenStreetMap"
+      },
+      {
+        "kind": "encyclopedia",
+        "url": "https://be.wikipedia.org/wiki/Царква_ў_гонар_вялебных_Опцінскіх_старцаў_(Мінск)",
+        "title": "Википедия · be"
+      }
+    ]
+  },
+  "minsk/minsk-w33103215": {
+    "address": "Минск, улица Грибоедова, 29",
+    "summary": "У соборной мечети Минска сравните вертикаль минарета и округлый силуэт купола. В маршрут входит только осмотр с улицы.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/33103215",
+        "title": "OpenStreetMap"
+      },
+      {
+        "kind": "official",
+        "url": "https://www.mechet.by",
+        "title": "Сайт организации"
+      },
+      {
+        "kind": "encyclopedia",
+        "url": "https://be.wikipedia.org/wiki/Саборная_мячэць_(Мінск)",
+        "title": "Википедия · be"
+      }
+    ]
+  },
+  "minsk/minsk-w84588513": {
+    "address": "Минск, ориентир — улица Горовца",
+    "summary": "Католический храм в Серебрянке. В маршрут входит только осмотр с улицы.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/84588513",
+        "title": "OpenStreetMap"
+      },
+      {
+        "kind": "official",
+        "url": "https://serebranka.sdb.by/",
+        "title": "Сайт организации"
+      },
+      {
+        "kind": "encyclopedia",
+        "url": "https://be.wikipedia.org/wiki/Касцёл_Святога_Яна_Боска_(Мінск)",
+        "title": "Википедия · be"
+      }
+    ]
+  },
+  "minsk/minsk-w98603977": {
+    "address": "Минск, улица Казинца, 108",
+    "summary": "Храм на улице Казинца посвящён Софии Слуцкой. В маршрут входит только осмотр с улицы.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/98603977",
+        "title": "OpenStreetMap"
+      },
+      {
+        "kind": "official",
+        "url": "https://ssofia.cerkov.ru/",
+        "title": "Сайт организации"
+      }
+    ]
+  },
+  "minsk/minsk-w209233501": {
+    "address": "Минск, улица Притыцкого, 107А",
+    "summary": "Костёл на западе города посвящён почитаемому в Беларуси образу Божьей Матери Будславской. В маршрут входит только осмотр с улицы.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/209233501",
+        "title": "OpenStreetMap"
+      },
+      {
+        "kind": "encyclopedia",
+        "url": "https://be.wikipedia.org/wiki/Касцёл_Маці_Божай_Будслаўскай_(Мінск)",
+        "title": "Википедия · be"
+      }
+    ]
+  },
+  "minsk/minsk-w310083731": {
+    "address": "Минск, проезд Голодеда, 15В",
+    "summary": "Католический храм в Чижовке. В маршрут входит только осмотр с улицы.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/310083731",
+        "title": "OpenStreetMap"
+      },
+      {
+        "kind": "encyclopedia",
+        "url": "https://be.wikipedia.org/wiki/Касцёл_Святога_Духа_(Мінск)",
+        "title": "Википедия · be"
+      }
+    ]
+  },
+  "minsk/minsk-w352562657": {
+    "address": "Минск, ориентир — улица Сергея Есенина",
+    "summary": "Костёл в Малиновке назван в честь францисканца Антония Падуанского. В маршрут входит только осмотр с улицы.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/352562657",
+        "title": "OpenStreetMap"
+      },
+      {
+        "kind": "official",
+        "url": "https://st-antony.info/by/",
+        "title": "Сайт организации"
+      },
+      {
+        "kind": "encyclopedia",
+        "url": "https://be.wikipedia.org/wiki/Касцёл_Святога_Антонія_Падуанскага_(Мінск)",
+        "title": "Википедия · be"
+      }
+    ]
+  },
+  "minsk/minsk-w371703433": {
+    "address": "Минск, Авиационная улица, 4",
+    "summary": "Костёл на Авиационной улице посвящён Франциску Ассизскому. В маршрут входит только осмотр с улицы.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/371703433",
+        "title": "OpenStreetMap"
+      },
+      {
+        "kind": "encyclopedia",
+        "url": "https://be.wikipedia.org/wiki/Касцёл_Святога_Францыска_Асізскага_(Мінск)",
+        "title": "Википедия · be"
+      }
+    ]
+  },
+  "minsk/minsk-w1199635358": {
+    "address": "Минск, улица Герасименко, 6",
+    "summary": "Костёл на улице Герасименко знакомит с современной католической архитектурой Ангарской. В маршрут входит только осмотр с улицы.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/1199635358",
+        "title": "OpenStreetMap"
+      },
+      {
+        "kind": "encyclopedia",
+        "url": "https://be.wikipedia.org/wiki/Касцёл_Божага_Цела_(Мінск)",
+        "title": "Википедия · be"
+      }
+    ]
+  },
+  "minsk/minsk-w1204674128": {
+    "address": "Минск, улица Филимонова, 32",
+    "summary": "Армянский храм на улице Филимонова посвящён Григорию Просветителю. В маршрут входит только осмотр с улицы.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/1204674128",
+        "title": "OpenStreetMap"
+      }
+    ]
+  },
+  "minsk/minsk-n2611576871": {
+    "address": "Минск, Брилевская улица, 3",
+    "summary": "На Брилевской можно познакомиться с обитателями водоёмов. Сравните форму тела и способы движения рыб из разных природных сред. Нужна предварительная запись.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/node/2611576871",
+        "title": "OpenStreetMap"
+      },
+      {
+        "kind": "official",
+        "url": "https://ocean-minsk.by/",
+        "title": "Сайт организации"
+      },
+      {
+        "kind": "article",
+        "url": "https://ocean-minsk.by/ekskursii/",
+        "title": "Условия посещения"
+      }
+    ]
+  },
+  "minsk/minsk-n3286420728": {
+    "address": "Минск, улица Киселёва, 30",
+    "summary": "Музей рассказывает о работе пивоваренного предприятия. Для экскурсии с посещением производства заранее выберите программу, проверьте возрастные ограничения и забронируйте время. Только для совершеннолетних по предварительной записи со вторника по субботу. Только для совершеннолетних.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/node/3286420728",
+        "title": "OpenStreetMap"
+      },
+      {
+        "kind": "official",
+        "url": "https://alivariamuseum.by/",
+        "title": "Сайт организации"
+      },
+      {
+        "kind": "article",
+        "url": "https://www.alivariamuseum.by/",
+        "title": "Условия посещения"
+      }
+    ]
+  },
+  "minsk/minsk-n3640330869": {
+    "address": "Минск, улица Кирилла и Мефодия, 8Д",
+    "summary": "Экспозиция посвящена городскому рельсовому транспорту на конной тяге. Представьте, как менялась скорость перемещения по старому Минску до появления электрического трамвая.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/node/3640330869",
+        "title": "OpenStreetMap"
+      },
+      {
+        "kind": "article",
+        "url": "https://minsk-city.by/companies/muzei-minskoi-konki",
+        "title": "Условия посещения"
+      }
+    ]
+  },
+  "minsk/minsk-n3640330875": {
+    "address": "Минск, улица Кирилла и Мефодия, Верхний город",
+    "summary": "О прошлом Минска здесь рассказывают археологические находки. Попробуйте узнать назначение бытовых предметов до того, как прочитаете подписи.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/node/3640330875",
+        "title": "OpenStreetMap"
+      },
+      {
+        "kind": "article",
+        "url": "https://minsk-city.by/companies/arheolog-muzej",
+        "title": "Условия посещения"
+      }
+    ]
+  },
+  "minsk/minsk-n3877700868": {
+    "address": "Минск, улица Карла Маркса, 30",
+    "summary": "Литературный музей знакомит с жизнью и работой Петруся Бровки. Присмотритесь к обстановке писательского кабинета и личным вещам автора.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/node/3877700868",
+        "title": "OpenStreetMap"
+      },
+      {
+        "kind": "encyclopedia",
+        "url": "https://be.wikipedia.org/wiki/Літаратурны_музей_Петруся_Броўкі",
+        "title": "Википедия · be"
+      },
+      {
+        "kind": "article",
+        "url": "https://kitt.by/budynki/firma/minsk-literaturnyy-muzey-petrusya-brovki",
+        "title": "Альтернативное расписание"
+      },
+      {
+        "kind": "article",
+        "url": "https://minsk-city.by/companies/muzej-brovki",
+        "title": "Условия посещения"
+      }
+    ]
+  },
+  "minsk/minsk-n4297635153": {
+    "address": "Минск, улица Сурганова, 1, корпус 2",
+    "summary": "В коллекции музея можно проследить традиции белорусского искусства. Сравните орнаменты на предметах из разных материалов и уточните порядок посещения перед поездкой.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/node/4297635153",
+        "title": "OpenStreetMap"
+      },
+      {
+        "kind": "encyclopedia",
+        "url": "https://be.wikipedia.org/wiki/Музей_старажытнабеларускай_культуры",
+        "title": "Википедия · be"
+      },
+      {
+        "kind": "article",
+        "url": "https://minsk-city.by/companies/muz-drevnebelor-kult",
+        "title": "Условия посещения"
+      }
+    ]
+  },
+  "minsk/minsk-n4690094174": {
+    "address": "Минск, проспект Независимости, 25",
+    "summary": "Белорусские достопримечательности собраны в миниатюре. Найдите макет знакомого здания и посмотрите сверху, как устроен весь ансамбль.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/node/4690094174",
+        "title": "OpenStreetMap"
+      },
+      {
+        "kind": "official",
+        "url": "https://belarusmini.by/",
+        "title": "Сайт организации"
+      },
+      {
+        "kind": "encyclopedia",
+        "url": "https://ru.wikipedia.org/wiki/Страна_мини",
+        "title": "Википедия · ru"
+      },
+      {
+        "kind": "article",
+        "url": "https://yandex.by/maps/org/muzey_arkhitekturnykh_miniatyur_strana_mini/1045812099/",
+        "title": "Тарифы музея"
+      },
+      {
+        "kind": "article",
+        "url": "https://minsk-city.by/companies/strana-mini",
+        "title": "Условия посещения"
+      }
+    ]
+  },
+  "minsk/minsk-n6035009285": {
+    "address": "Минск, Революционная улица, 10",
+    "summary": "Галерея знакомит с творчеством Леонида Щемелева. Попробуйте проследить, как художник передаёт настроение через цвет и свободный мазок.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/node/6035009285",
+        "title": "OpenStreetMap"
+      },
+      {
+        "kind": "official",
+        "url": "https://www.minskmuseum.by/gorodskaya-khudozhestvennaya-galereya-proizvedenij-l-d-shchemeljova",
+        "title": "Сайт организации"
+      },
+      {
+        "kind": "article",
+        "url": "https://nochmuzeev.by/museums/10430/",
+        "title": "Условия посещения"
+      }
+    ]
+  },
+  "minsk/minsk-n6168797494": {
+    "address": "Минск, улица Максима Богдановича, 7А",
+    "summary": "Музей в Троицком предместье посвящён Максиму Богдановичу. Проследите по экспозиции, какие города связаны с биографией поэта.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/node/6168797494",
+        "title": "OpenStreetMap"
+      },
+      {
+        "kind": "encyclopedia",
+        "url": "https://be.wikipedia.org/wiki/Літаратурны_музей_Максіма_Багдановіча",
+        "title": "Википедия · be"
+      },
+      {
+        "kind": "article",
+        "url": "https://nochmuzeev.by/museums/10390/",
+        "title": "Условия посещения"
+      }
+    ]
+  },
+  "minsk/minsk-n9043846194": {
+    "address": "Минск, Партизанский проспект, 6, корпус 4",
+    "summary": "Здесь можно узнать, как менялся общественный транспорт Минска. Сопоставьте разные поколения городских машин и способы оплаты проезда. Нужна предварительная запись.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/node/9043846194",
+        "title": "OpenStreetMap"
+      },
+      {
+        "kind": "official",
+        "url": "https://minsktrans.by/o-nas/muzej-gorodskogo-passazhirskogo-transporta/",
+        "title": "Сайт организации"
+      },
+      {
+        "kind": "article",
+        "url": "https://mapindustrial-tourism.nicepage.io/",
+        "title": "Условия посещения"
+      }
+    ]
+  },
+  "minsk/minsk-w23586619": {
+    "address": "Минск, ориентир — улица Данилы Сердича",
+    "summary": "Пешеходная часть улицы Данилы Сердича.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/23586619",
+        "title": "OpenStreetMap"
+      }
+    ]
+  },
+  "minsk/minsk-w100139141": {
+    "address": "Минск, ориентир — бульвар Мулявина",
+    "summary": "Бульвар носит имя Владимира Мулявина, создателя ансамбля «Песняры».",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/100139141",
+        "title": "OpenStreetMap"
+      }
+    ]
+  },
+  "minsk/minsk-w526180349": {
+    "address": "Минск, ориентир — улица Грибоедова",
+    "summary": "Бульвар на улице Грибоедова ведёт через жилой район к зелёным пространствам столицы.",
+    "links": [
+      {
+        "kind": "article",
+        "url": "https://www.openstreetmap.org/way/526180349",
+        "title": "OpenStreetMap"
+      }
+    ]
   }
 }
