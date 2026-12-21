@@ -59,6 +59,7 @@ func (m *PlanningRows) Fetch(ctx context.Context) error {
 	// stop (or exhausts it). After MaxStops such passes, a new source
 	// can only be the last stop of a route being reordered. Every other
 	// stop in that route already has a row: it led to its successor.
+	_, local := m.client.(*routing.Local)
 	destinations := m.points
 	var columns []int
 	if m.fullPassesLeft == 0 {
@@ -79,6 +80,18 @@ func (m *PlanningRows) Fetch(ctx context.Context) error {
 	} else {
 		m.fullPassesLeft--
 	}
+	// Full and reduced destination lists both begin with the start (row 0).
+	// Local searches to this unindexed GPS point would repeat once per source.
+	offset := 0
+	if local {
+		if columns == nil {
+			destinations = destinations[1:]
+			offset = 1
+		} else if columns[0] == 0 {
+			destinations = destinations[1:]
+			columns = columns[1:]
+		}
+	}
 	for len(m.pending) > 0 {
 		ids := m.pending[:min(12, len(m.pending))]
 		sources := make([]routing.Point, len(ids))
@@ -89,7 +102,7 @@ func (m *PlanningRows) Fetch(ctx context.Context) error {
 		// Leave room for every source. Each destination occurs once per row.
 		width := 25 - len(ids)
 		// A local shortest-path search finds every target in one traversal.
-		if _, local := m.client.(*routing.Local); local {
+		if local {
 			width = len(destinations)
 		}
 		// Avoid a final 1x1 call, which Mapbox pads to two billed cells.
@@ -122,7 +135,7 @@ func (m *PlanningRows) Fetch(ctx context.Context) error {
 						return fmt.Errorf("invalid Matrix columns")
 					}
 					if columns == nil {
-						copy(m.rows[ids[i]][start:], row)
+						copy(m.rows[ids[i]][start+offset:], row)
 					} else {
 						for k, leg := range row {
 							m.rows[ids[i]][columns[start+k]] = leg
