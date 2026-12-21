@@ -77,7 +77,9 @@ func (b *RouterMatrixBuilder) BuildOpenMatrix(ctx context.Context, start Point, 
 		return b.BuildMatrix(ctx, start, places)
 	}
 	points := matrixPoints(start, places)
+	finish := startMatrixProfile(len(places))
 	matrix, err := local.Between(ctx, points, points[1:])
+	finish()
 	if err != nil {
 		return nil, err
 	}

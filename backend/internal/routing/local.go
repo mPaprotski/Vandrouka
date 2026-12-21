@@ -3,7 +3,6 @@ package routing
 import (
 	"bytes"
 	"compress/gzip"
-	"container/heap"
 	"context"
 	_ "embed"
 	"encoding/binary"
@@ -167,12 +166,6 @@ type entry struct {
 }
 type frontier []entry
 
-func (q frontier) Len() int           { return len(q) }
-func (q frontier) Less(i, j int) bool { return q[i].metres < q[j].metres }
-func (q frontier) Swap(i, j int)      { q[i], q[j] = q[j], q[i] }
-func (q *frontier) Push(x any)        { *q = append(*q, x.(entry)) }
-func (q *frontier) Pop() any          { a := *q; n := len(a) - 1; *q = a[:n]; return a[n] }
-
 type search struct {
 	dist   []float64
 	walked []float32
@@ -196,7 +189,7 @@ func (g *Local) shortest(ctx context.Context, s *search, from int, targets []sna
 		if steps%512 == 0 && ctx.Err() != nil {
 			return ctx.Err()
 		}
-		v := heap.Pop(&s.q).(entry)
+		v := s.q.takeMin()
 		if v.metres != s.dist[v.id] {
 			continue
 		}
@@ -217,7 +210,7 @@ func (g *Local) shortest(ctx context.Context, s *search, from int, targets []sna
 				s.dist[e.to] = d
 				s.walked[e.to] = walk
 				s.prev[e.to] = int32(v.id)
-				heap.Push(&s.q, entry{int(e.to), d})
+				s.q.insert(entry{int(e.to), d})
 			}
 		}
 	}
@@ -393,4 +386,39 @@ func polyline6(points []Point) string {
 		}
 	}
 	return buf.String()
+}
+
+func (q *frontier) insert(v entry) {
+	a := append(*q, v)
+	i := len(a) - 1
+	for i > 0 {
+		p := (i - 1) / 2
+		if v.metres >= a[p].metres {
+			break
+		}
+		a[i] = a[p]
+		i = p
+	}
+	a[i] = v
+	*q = a
+}
+func (q *frontier) takeMin() entry {
+	a := *q
+	n := len(a) - 1
+	top, v := a[0], a[n]
+	i := 0
+	for 2*i+1 < n {
+		j := 2*i + 1
+		if j+1 < n && a[j+1].metres < a[j].metres {
+			j++
+		}
+		if a[j].metres >= v.metres {
+			break
+		}
+		a[i] = a[j]
+		i = j
+	}
+	a[i] = v
+	*q = a[:n]
+	return top
 }
