@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 	"github.com/yourname/vandrouka/backend/internal/importer"
 	"github.com/yourname/vandrouka/backend/internal/places"
 	"github.com/yourname/vandrouka/backend/internal/planner"
@@ -46,8 +47,9 @@ func TestCatalogIntegration(t *testing.T) {
 	if err := importer.Import(ctx, pool, "minsk", data, time.Date(2026, 10, 13, 12, 0, 0, 0, time.UTC)); err != nil {
 		t.Fatal(err)
 	}
-	catalog := store.NewCatalog(pool)
-	tx, err := pool.Begin(ctx)
+	// Other integration packages insert temporary places concurrently. Compare
+	// the two catalog queries against the same snapshot.
+	tx, err := pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,9 +61,7 @@ func TestCatalogIntegration(t *testing.T) {
 	if err != nil || len(found) != 1 || found[0].Slug != "empty-route-city" || len(none) != 0 {
 		t.Fatalf("empty city %v: %v", found, err)
 	}
-	if err := tx.Rollback(ctx); err != nil {
-		t.Fatal(err)
-	}
+	catalog := store.NewCatalog(tx)
 	cities, cards, err := catalog.RouteCatalog(ctx, "minsk")
 	if err != nil || len(cities) != 1 || cities[0].Slug != "minsk" || cities[0].Timezone != "Europe/Minsk" {
 		t.Fatalf("route city %v: %v", cities, err)
@@ -81,7 +81,7 @@ func TestCatalogIntegration(t *testing.T) {
 		return false
 	})
 	if before-len(legacy) != 3 || len(cards) == 0 || len(cards) != len(legacy) {
-		t.Fatalf("route catalog count: %v", err)
+		t.Fatalf("public=%d booking=%d route=%d", before, before-len(legacy), len(cards))
 	}
 	for i := range legacy {
 		if !reflect.DeepEqual(planner.FromCatalogPlace(legacy[i]), planner.FromCatalogPlace(cards[i])) {
@@ -97,6 +97,9 @@ func TestCatalogIntegration(t *testing.T) {
 	missing, empty, err := catalog.RouteCatalog(ctx, "missing-route-city")
 	if err != nil || len(missing) != 0 || len(empty) != 0 {
 		t.Fatalf("missing city: %v", err)
+	}
+	if err := tx.Rollback(ctx); err != nil {
+		t.Fatal(err)
 	}
 	router := chi.NewRouter()
 	RegisterCatalog(router, store.NewCatalog(pool))
