@@ -28,10 +28,10 @@ func TestInvalidOptionsBeforeServices(t *testing.T) {
 		}
 	}
 }
-func TestTokenRequiredBeforeDatabase(t *testing.T) {
+func TestLocalRoutingNeedsNoToken(t *testing.T) {
 	t.Setenv("POSTGRES_DSN", "postgres://unused:unused@127.0.0.1:1/unused")
 	t.Setenv("MAPBOX_ACCESS_TOKEN", "")
-	if err := run(nil); err == nil || !strings.Contains(err.Error(), "MAPBOX_ACCESS_TOKEN") {
+	if err := run(nil); err == nil || !strings.Contains(err.Error(), "PostgreSQL") {
 		t.Fatalf("unexpected error: %v", err)
 	}
 }

@@ -1,3 +1,4 @@
+import {streets} from './streets.ts';
 import {palettes} from '../design/palettes.ts';
 
 // Keep this page self-contained. Coordinates use an equirectangular projection
@@ -6,10 +7,10 @@ export function offlineMap(dark:boolean,allowPick:boolean){
  const c=dark?palettes.dark:palettes.light;
  return `<!doctype html><html lang="ru"><head>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<style>body{margin:0;background:${c.land};color:${c.primary};font:14px system-ui}
+<style>footer{position:fixed;bottom:2px;right:4px;font-size:10px;background:${c.surface};padding:3px}body{margin:0;background:${c.land};color:${c.primary};font:14px system-ui}
 canvas{touch-action:none;display:block}aside{position:fixed;right:10px;top:40%;display:grid;gap:6px}
 button{color:inherit;background:${c.surface};border:1px solid ${c.border};border-radius:12px;width:44px;height:44px;font-size:23px}</style>
-</head><body><canvas></canvas><aside><button onclick="zoom(1.7)">+</button><button onclick="zoom(1/1.7)">−</button></aside>
+</head><body><canvas></canvas><footer>© OpenStreetMap contributors · ODbL 1.0</footer><aside><button onclick="zoom(1.7)">+</button><button onclick="zoom(1/1.7)">−</button></aside>
 <script>
 var canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d'),places=[],route,user,old=false;
 var w,h,x=27.56,y=53.9,scale=.04,follow=true,drag=null;
@@ -17,7 +18,43 @@ function send(m){window.ReactNativeWebView.postMessage(JSON.stringify(m))}
 function project(lon,lat){return [w/2+(lon-x)*65500*scale,h/2+(y-lat)*111200*scale]}
 function dot(p,r,color,label){
  ctx.beginPath();ctx.arc(p[0],p[1],r,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();
- if(label){ctx.fillStyle='white';ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold 13px system-ui';ctx.fillText(label,p[0],p[1])}
+ if(label){ctx.fillStyle='${c.onAction}';ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold 13px system-ui';ctx.fillText(label,p[0],p[1])}
+}
+// Compute screen-independent bounds once, then skip offscreen ways on every pan.
+var roads=${streets.replace(/</g,'\\u003c')}.map(function(row){
+ var pts=row[2],left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity;
+ for(var i=0;i<pts.length;i+=2){
+  left=Math.min(left,pts[i]);right=Math.max(right,pts[i]);
+  top=Math.min(top,pts[i+1]);bottom=Math.max(bottom,pts[i+1])
+ }
+ return {level:row[0],name:row[1],pts:pts,left:left,right:right,top:top,bottom:bottom}
+});
+function drawStreets(){
+ var cx=(x-27)*1e5,cy=(y-53)*1e5,sx=.655*scale,sy=1.112*scale;
+ var dx=w/(2*sx),dy=h/(2*sy),labels=[],seen={};
+ ctx.lineCap='round';ctx.lineJoin='round';
+ for(var level=scale<.019?2:1;level<=2;level++){
+  ctx.beginPath();ctx.strokeStyle=level===1?'${c.minorRoad}':'${c.road}';
+  ctx.lineWidth=Math.min(level===1?5:12,(level===1?1:2.5)+scale*10);
+  for(var j=0;j<roads.length;j++){
+   var r=roads[j];
+   if(r.level!==level||r.left>cx+dx||r.right<cx-dx||r.top>cy+dy||r.bottom<cy-dy)continue;
+   var pts=r.pts;
+   for(var i=0;i<pts.length;i+=2){
+    var a=w/2+(pts[i]-cx)*sx,b=h/2-(pts[i+1]-cy)*sy;
+    if(i===0)ctx.moveTo(a,b);else ctx.lineTo(a,b)
+   }
+   if(!r.name||scale<(level===1?.13:.028)||seen[r.name])continue;
+   var m=2*Math.floor(pts.length/4),u=w/2+(pts[m]-cx)*sx,v=h/2-(pts[m+1]-cy)*sy;
+   if(u<55||u>w-55||v<18||v>h-35)continue;
+   if(labels.some(function(l){return Math.abs(l[1]-u)<150&&Math.abs(l[2]-v)<34}))continue;
+   seen[r.name]=true;labels.push([r.name,u,v])
+  }
+  ctx.stroke()
+ }
+ ctx.font='11px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
+ ctx.fillStyle='${c.label}';ctx.strokeStyle='${c.land}';ctx.lineWidth=3;
+ labels.forEach(function(l){ctx.strokeText(l[0],l[1],l[2],140);ctx.fillText(l[0],l[1],l[2],140)})
 }
 function draw(){
  ctx.clearRect(0,0,w,h);
@@ -27,15 +64,15 @@ function draw(){
  ctx.strokeStyle='${c.border}';ctx.lineWidth=1;ctx.beginPath();
  for(var i=(w/2-x*65500*scale)%gap;i<w;i+=gap){ctx.moveTo(i,0);ctx.lineTo(i,h)}
  for(var j=(h/2+y*111200*scale)%gap;j<h;j+=gap){ctx.moveTo(0,j);ctx.lineTo(w,j)}
- ctx.stroke();
+ ctx.stroke();drawStreets();
  if(route){
    ctx.strokeStyle='${c.location}';ctx.lineWidth=4;
    route.lines.forEach(function(line){ctx.beginPath();line.forEach(function(p,i){var a=project(p[0],p[1]);if(i)ctx.lineTo(a[0],a[1]);else ctx.moveTo(a[0],a[1])});ctx.stroke()});
    dot(project(route.start.lon,route.start.lat),13,'${c.location}','С')
  }
- places.forEach(function(p){dot(project(p.lon,p.lat),p.selected?17:12,p.pending?'#ad7218':p.visited?'#397855':'#93412e',p.pending?'…':p.order|| (p.visited?'✓':'•'))});
+ places.forEach(function(p){dot(project(p.lon,p.lat),p.selected?17:12,p.pending?'${c.accent}':p.visited?'#397855':'${c.action}',p.pending?'…':p.order|| (p.visited?'✓':'•'))});
  if(user){var p=project(user.longitude,user.latitude);if(!old&&user.accuracy)dot(p,user.accuracy*scale,'#2477e827');dot(p,11,'white');dot(p,8,old?'#838890':'#2477e8')}
- ctx.fillStyle='${c.primary}';ctx.font='12px system-ui';ctx.textAlign='left';ctx.fillText('Схема · сетка '+(metres>=1000?metres/1000+' км':metres+' м'),12,h-13)
+ ctx.fillStyle='${c.primary}';ctx.font='12px system-ui';ctx.textAlign='left';ctx.fillText('Сетка '+(metres>=1000?metres/1000+' км':metres+' м'),12,h-13)
 }
 function zoom(f){scale=Math.max(.0005,Math.min(5,scale*f));draw()}
 window.fitWalk=function(){

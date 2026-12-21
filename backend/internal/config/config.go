@@ -33,8 +33,6 @@ type Config struct {
 	Env                      string        `env:"ENV" env-default:"development"`
 	HTTPPort                 int           `env:"HTTP_PORT" env-default:"8080"`
 	PostgresDSN              string        `env:"POSTGRES_DSN" env-required:"true"`
-	MapboxURL                string        `env:"MAPBOX_URL" env-default:"https://api.mapbox.com"`
-	MapboxAccessToken        string        `env:"MAPBOX_ACCESS_TOKEN"`
 	DataDir                  string        `env:"DATA_DIR" env-default:"./data"`
 }
 

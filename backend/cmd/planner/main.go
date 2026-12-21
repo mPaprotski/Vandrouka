@@ -43,7 +43,7 @@ func run(args []string) error {
 	ticketBudget := fs.Float64("ticket-budget", -1, "Максимальный бюджет на билеты в BYN (по умолчанию: без ограничений)")
 	seed := fs.Int64("seed", 42, "Случайное зерно (seed) для детерминированного выбора (по умолчанию: 42)")
 	variants := fs.Bool("variants", true, "Показать до трёх разных вариантов маршрута")
-	geometry := fs.Bool("geometry", true, "Проверить итоговый путь и получить геометрию через Mapbox Directions")
+	geometry := fs.Bool("geometry", true, "Проверить итоговый путь и получить геометрию через OSM")
 	profile := fs.String("profile", "best_match", "Профиль одного маршрута: best_match, more_places, less_walking, budget")
 	optimize := fs.Bool("optimize", true, "Уменьшить время ходьбы с помощью 2-opt и swap")
 
@@ -106,10 +106,6 @@ func run(args []string) error {
 		return fmt.Errorf("ошибка конфигурации: %w. Убедитесь, что переменная POSTGRES_DSN задана", err)
 	}
 
-	if strings.TrimSpace(cfg.MapboxAccessToken) == "" {
-		return fmt.Errorf("задайте MAPBOX_ACCESS_TOKEN для маршрутизации Mapbox")
-	}
-
 	pln, err := planner.NewWithWeights(planner.ScoringWeights{WalkKM: cfg.PlannerWalkPenalty, CostBYN: cfg.PlannerCostPenalty, Unverified: cfg.PlannerUnverifiedPenalty})
 	if err != nil {
 		return err
@@ -138,15 +134,18 @@ func run(args []string) error {
 		plannerPlaces[i] = planner.FromCatalogPlace(cp)
 	}
 
-	routingClient := routing.NewMapboxClient(cfg.MapboxURL, cfg.MapboxAccessToken, 15*time.Second)
+	routingClient, err := routing.NewLocal()
+	if err != nil {
+		return err
+	}
 	matrixBuilder := planner.NewRouterMatrixBuilder(routingClient)
 
 	matrix, err := matrixBuilder.BuildMatrix(ctx, startPoint, plannerPlaces)
 	if err != nil {
 		if errors.Is(err, routing.ErrUnavailable) {
-			return fmt.Errorf("сервис маршрутизации Mapbox недоступен: %w", err)
+			return fmt.Errorf("сервис маршрутизации OSM недоступен: %w", err)
 		}
-		return fmt.Errorf("ошибка построения матрицы расстояний Mapbox: %w", err)
+		return fmt.Errorf("ошибка построения матрицы расстояний OSM: %w", err)
 	}
 
 	req := planner.Request{
@@ -208,11 +207,11 @@ func run(args []string) error {
 			}
 			path, pathErr := routingClient.Route(ctx, points)
 			if errors.Is(pathErr, routing.ErrNoRoute) {
-				fmt.Fprintln(os.Stderr, "Вариант пропущен: Mapbox Directions не нашёл путь.")
+				fmt.Fprintln(os.Stderr, "Вариант пропущен: OSM не нашёл путь.")
 				continue
 			}
 			if pathErr != nil {
-				return fmt.Errorf("ошибка Mapbox Directions: %w", pathErr)
+				return fmt.Errorf("ошибка OSM: %w", pathErr)
 			}
 			confirmed := routeMatrix{base: matrix, legs: make(map[[2]int]routing.Leg)}
 			from := 0
@@ -239,7 +238,7 @@ func run(args []string) error {
 		finals = append(finals, finalVariant{variant: variant, matrix: displayMatrix, shapes: shapes, matrixWalk: matrixWalk})
 	}
 	if len(finals) == 0 {
-		return fmt.Errorf("ни один вариант не прошёл уточнение пути Mapbox Directions")
+		return fmt.Errorf("ни один вариант не прошёл уточнение пути OSM")
 	}
 	finalVariants := make([]planner.Variant, len(finals))
 	for i, f := range finals {

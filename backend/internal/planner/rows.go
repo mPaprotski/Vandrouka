@@ -11,10 +11,11 @@ import (
 
 // PlanningRows lives for one generation. A missing row terminates the
 // speculative path; only a pass with no missing reads may be published.
+type rowProvider interface {
+	Between(context.Context, []routing.Point, []routing.Point) (routing.Matrix, error)
+}
 type PlanningRows struct {
-	client interface {
-		Between(context.Context, []routing.Point, []routing.Point) (routing.Matrix, error)
-	}
+	client         rowProvider
 	points         []routing.Point
 	rows           SliceMatrix
 	pending        []int
@@ -23,7 +24,12 @@ type PlanningRows struct {
 }
 
 func (b *RouterMatrixBuilder) PlanningRows(req Request, places []Place) *PlanningRows {
-	c, ok := b.client.(*routing.MapboxClient)
+	c, ok := b.client.(rowProvider)
+	switch b.client.(type) {
+	case *routing.Local, *routing.MapboxClient:
+	default:
+		return nil
+	}
 	if !ok || req.MaxStops == nil || *req.MaxStops > 3 || len(places) < 48 {
 		return nil
 	}
@@ -82,6 +88,10 @@ func (m *PlanningRows) Fetch(ctx context.Context) error {
 		}
 		// Leave room for every source. Each destination occurs once per row.
 		width := 25 - len(ids)
+		// A local shortest-path search finds every target in one traversal.
+		if _, local := m.client.(*routing.Local); local {
+			width = len(destinations)
+		}
 		// Avoid a final 1x1 call, which Mapbox pads to two billed cells.
 		chunks := (len(destinations) + width - 1) / width
 		// Each chunk owns disjoint destination columns. Keep the next

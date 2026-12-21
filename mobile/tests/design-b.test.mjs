@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { palettes } from '../src/design/palettes.ts';
-import { mapDocument } from '../src/map/document.ts';
+import { offlineMap } from '../src/map/offline.ts';
 
 function luminance(hex) {
   const values = hex.slice(1).match(/../g).map(pair => parseInt(pair, 16) / 255)
@@ -18,7 +18,7 @@ for (const [mode, colors] of Object.entries(palettes)) {
     }
   });
   test(mode + ' map and app use the same marker colors', () => {
-    const html = mapDocument('pk.test', mode === 'dark');
+    const html = offlineMap(mode === 'dark',false);
     for (const color of [colors.land, colors.location, colors.action, colors.onAction, colors.accent]) {
       assert.ok(html.includes(color));
     }

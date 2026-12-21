@@ -14,7 +14,6 @@ import { PlacesMap } from '../../../components/PlacesMap';
 import { WalkStopList } from '../../../components/walks/WalkStopList';
 import { useCachedResource } from '../../../storage/useCachedResource';
 import { getApiBaseUrl } from '../../../config/api';
-import { getMapboxToken } from '../../../map/document';
 import { localDiaryWalk, type DiaryWalk } from '../../../walks/diaryDecode';
 import { mapWalk } from '../../../walks/geometry';
 import { elapsedWalk } from '../../../walks/session';
@@ -82,7 +81,7 @@ const styles = useStyles();
     </View>
     {view === 'map' && <>
       {shape.incomplete && <Text style={styles.text}>{shape.route.lines.length ? 'Показана часть линии маршрута.' : 'Линия маршрута недоступна.'} Все остановки доступны в списке.</Text>}
-      <View style={styles.map}><PlacesMap token={getMapboxToken()} places={points} route={shape.route}
+      <View style={styles.map}><PlacesMap places={points} route={shape.route}
         onShowList={() => setView('list')} onSelect={setSelectedId} /></View>
       {selected && <>
         <Text style={styles.title}>Остановка {walk.variant.stops.indexOf(selected) + 1} — {selected.name}</Text>

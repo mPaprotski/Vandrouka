@@ -41,7 +41,7 @@ func run() error {
 	requests := flag.String("requests", "testdata/golden_requests.yaml", "fixed requests")
 	catalogFile := flag.String("catalog", "testdata/golden_catalog.yaml", "frozen catalog")
 	selected := flag.String("cases", "", "comma-separated scenario names; empty means all")
-	live := flag.Bool("mapbox", false, "explicitly make billed Matrix/Directions requests")
+	live := flag.Bool("osm", false, "use bundled Minsk streets")
 	output := flag.String("output", "", "JSON report path; empty writes to stdout")
 	golden := flag.String("write-golden", "", "write reviewed offline baseline (no timing)")
 	flag.Parse()
@@ -74,16 +74,16 @@ func run() error {
 		scenarios = filtered
 	}
 	r := report{Source: "synthetic-directed-v1", CatalogSize: len(catalog.Places), Slugs: catalog.Slugs}
-	var client *routing.MapboxClient
+	var client *routing.Local
 	var liveMatrix routing.Matrix
 	startIndices := map[routing.Point]int{}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 	if *live {
-		if os.Getenv("MAPBOX_ACCESS_TOKEN") == "" {
-			return fmt.Errorf("MAPBOX_ACCESS_TOKEN is required for -mapbox")
+		client, err = routing.NewLocal()
+		if err != nil {
+			return err
 		}
-		client = routing.NewMapboxClient(os.Getenv("MAPBOX_URL"), os.Getenv("MAPBOX_ACCESS_TOKEN"), 20*time.Second)
 		var points []routing.Point
 		for _, s := range scenarios {
 			if _, ok := startIndices[s.Start]; !ok {
@@ -94,12 +94,12 @@ func run() error {
 		for _, p := range catalog.Places {
 			points = append(points, routing.Point{Lat: p.Location.Lat, Lon: p.Location.Lon})
 		}
-		fmt.Fprintf(os.Stderr, "Mapbox Matrix: %d points (%d elements); Directions for selected variants\n", len(points), len(points)*len(points))
+		fmt.Fprintf(os.Stderr, "OSM Matrix: %d points (%d elements); Directions for selected variants\n", len(points), len(points)*len(points))
 		liveMatrix, err = client.Matrix(ctx, points)
 		if err != nil {
 			return err
 		}
-		r.Source = "mapbox-matrix-and-directions"
+		r.Source = "osm-matrix-and-directions"
 	}
 	baseline := map[string][]planner.Variant{}
 	for _, s := range scenarios {
