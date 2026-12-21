@@ -1,7 +1,8 @@
+import {libreMap} from '../map/libre';
 import {offlineMap} from '../map/offline';
 import { Text } from './ui/ThemedText';
 import { useForegroundLocation } from '../hooks/useForegroundLocation';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { MAP_DOCUMENT_ORIGIN, isMapDocumentNavigation, parseMapMessage, placesScript, userLocationScript, walkScript, type MapPlace, type MapStage } from '../map/document';
@@ -10,8 +11,8 @@ import { AppButton } from './ui/AppButton';
 import { ErrorState, LoadingState } from './ui/ContentState';
 import { useTheme } from './ui/theme';
 
-function MapContent({ places, centerRequest = 0, onSelect, onShowList, route, topInset = 0, onPick }: {
-  places: readonly MapPlace[]; centerRequest?: number; onSelect: (id: number) => void; onShowList: () => void;
+function MapContent({ fallback, onFallback, places, centerRequest = 0, onSelect, onShowList, route, topInset = 0, onPick }: {
+  fallback:boolean; onFallback:()=>void; places: readonly MapPlace[]; centerRequest?: number; onSelect: (id: number) => void; onShowList: () => void;
   route?: MapWalk; topInset?: number; onPick?: (point: {lat: number; lon: number}) => void;
 }) {
 const { colors, dark } = useTheme();
@@ -28,9 +29,10 @@ const styles = useStyles();
   const [tileCode, setTileCode] = useState('MAP_TILES');
   const [tiles, setTiles] = useState<'loading' | 'ready' | 'slow'>('loading');
   const [phase, setPhase] = useState<'loading' | 'ready' | 'error'>('loading');
-  const [message, setMessage] = useState('Не удалось загрузить карту. Проверьте интернет или откройте список мест.');
+  const [message, setMessage] = useState('Не удалось загрузить карту. Откройте список мест или повторите попытку.');
   const [attempt, setAttempt] = useState(0);
-  const html = useMemo(() => offlineMap(dark,!!onPick), [dark, onPick]);
+  const allowPick = !!onPick;
+  const html = useMemo(() => (fallback ? offlineMap : libreMap)(dark,allowPick), [dark, allowPick, fallback]);
   const source = useMemo(() => ({ html: html ?? '', baseUrl: MAP_DOCUMENT_ORIGIN }), [html]);
   function stopTimer() { if (timer.current) clearTimeout(timer.current); timer.current = null; }
   function fail(text: string) { stopTimer(); setMessage(text); setPhase('error'); }
@@ -40,20 +42,21 @@ const styles = useStyles();
     stage.current = 'webview';
     timer.current = setTimeout(() => {
       if (stage.current === 'ready') return;
+      if (!fallback) { onFallback(); return; }
       const labels = { webview: 'Не удалось запустить окно карты.', document: 'Не удалось дождаться загрузки библиотеки карты.', library: 'Не удалось дождаться запуска карты.', style: 'Не удалось дождаться загрузки стиля карты.', sources: 'Стиль получен, но его ресурсы ещё не загрузились.' };
       setDiagnostic('MAP_' + stage.current.toUpperCase());
       setMessage(labels[stage.current] + ' Повторите попытку или откройте список мест.');
       setPhase('error');
     }, 30000);
     return stopTimer;
-  }, [html, attempt]);
+  }, [html, attempt, fallback, onFallback]);
 
   useEffect(() => {
     if (phase === 'ready') webView.current?.injectJavaScript(placesScript(places));
   }, [places, phase]);
 
   useEffect(() => {
-    if (phase === 'ready' && route) webView.current?.injectJavaScript(walkScript(route));
+    if (phase === 'ready') webView.current?.injectJavaScript(walkScript(route ?? null));
   }, [route, places, phase]);
 
   useEffect(() => {
@@ -101,6 +104,7 @@ const styles = useStyles();
         onMessage={event => {
           const value = parseMapMessage(event.nativeEvent.data, places, !!onPick);
           if (!value) return;
+          if (value.type === 'error' && !fallback) { stopTimer(); onFallback(); return; }
           if (value.type === 'pick') { onPick?.({lat: value.lat, lon: value.lon}); return; }
           if (value.type === 'progress') { stage.current = value.stage; return; }
           if (value.type === 'tile-status') {
@@ -123,11 +127,11 @@ const styles = useStyles();
               webView.current?.injectJavaScript('window.reportTileStatus && window.reportTileStatus(); true;');
             }, 30000);
           } else if (value.type === 'select') onSelect(value.id);
-          else { setDiagnostic('MAP_' + value.code.toUpperCase()); fail(value.code === 'webgl' ? 'Устройство не смогло отобразить карту. Используйте список мест.' : value.code === 'auth' ? 'Карта временно недоступна. Используйте список мест.' : 'Не удалось загрузить карту. Проверьте интернет и повторите.'); }
+          else { setDiagnostic('MAP_' + value.code.toUpperCase()); fail(value.code === 'webgl' ? 'Устройство не смогло отобразить карту. Используйте список мест.' : value.code === 'auth' ? 'Карта временно недоступна. Используйте список мест.' : 'Не удалось загрузить карту. Повторите попытку.'); }
         }}
-        onError={() => fail('Не удалось открыть карту. Проверьте интернет и повторите.')}
-        onRenderProcessGone={() => fail('Карта была остановлена системой. Попробуйте открыть её снова.')}
-        onContentProcessDidTerminate={() => fail('Карта была остановлена системой. Попробуйте открыть её снова.')}
+        onError={() => fallback ? fail('Не удалось открыть карту. Попробуйте ещё раз.') : onFallback()}
+        onRenderProcessGone={() => fallback ? fail('Карта была остановлена системой. Попробуйте открыть её снова.') : onFallback()}
+        onContentProcessDidTerminate={() => fallback ? fail('Карта была остановлена системой. Попробуйте открыть её снова.') : onFallback()}
         style={styles.webview}
       />
       {position && stale && phase === 'ready' && <View pointerEvents="none" style={[styles.tileNotice, { top: topInset + 60 }]}>
@@ -163,7 +167,9 @@ function useStyles() { const { colors } = useTheme(); return StyleSheet.create({
 }); }
 
 // A style change starts a fresh map lifecycle, including loading and bridge state.
-export function PlacesMap(props: Parameters<typeof MapContent>[0]) {
+export function PlacesMap(props: Omit<Parameters<typeof MapContent>[0], 'fallback'|'onFallback'>) {
   const { dark } = useTheme();
-  return <MapContent key={String(dark)} {...props} />;
+  const [fallback, setFallback] = useState(false);
+  const onFallback = useCallback(() => setFallback(true), []);
+  return <MapContent key={String(dark)+String(fallback)} fallback={fallback} onFallback={onFallback} {...props} />;
 }
