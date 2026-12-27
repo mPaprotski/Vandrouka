@@ -20,6 +20,12 @@
         "EXPO_PUBLIC_API_URL": "https://vandrouka-api.onrender.com",
         "EXPO_PUBLIC_ENABLE_OAUTH_PROBE": "false"
       }
+    },
+    "preview-mapkit": {
+      "extends": "preview",
+      "env": {
+        "VANDROUKA_MAPKIT": "1"
+      }
     }
   }
 }
