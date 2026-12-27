@@ -1,3 +1,4 @@
+import { MapConsentProvider } from '../map/MapConsent';
 import {OfflineSync} from '../sync/engine';
 import { PTSerif_700Bold } from '@expo-google-fonts/pt-serif/700Bold';
 import { useFonts } from 'expo-font';
@@ -39,6 +40,7 @@ function RootNavigation() {
   return (
     <SafeAreaProvider>
       <SessionProvider>
+        <MapConsentProvider>
         <LocationTracking />
         <BackgroundWalkTracking />
         <WalkSync />
@@ -62,6 +64,7 @@ function RootNavigation() {
         <Stack.Screen name="register" options={{ title: 'Регистрация', headerLeft: () => <BackButton /> }} />
         <Stack.Screen name="auth" options={{title:'Вход в Вандроўку',headerLeft:()=> <BackButton />}} />
       </Stack>
+      </MapConsentProvider>
       </SessionProvider>
     </SafeAreaProvider>
   );

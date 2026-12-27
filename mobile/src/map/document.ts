@@ -10,7 +10,7 @@ export function isMapDocumentNavigation(url: string): boolean {
 
 export type MapPlace = { id: number; name: string; lat: number; lon: number; visited?: boolean; pending?: boolean; order?: number; selected?: boolean };
 export type MapStage = 'document' | 'library' | 'style' | 'sources';
-export type MapMessage = { type: 'progress'; stage: MapStage } | { type: 'ready' } | { type: 'tiles' } | { type: 'tile-status'; rendered: boolean; sourceRequested: boolean; sourceLoaded: boolean } | { type: 'error'; code: 'webgl' | 'load' | 'auth' } | { type: 'select'; id: number } | { type: 'pick'; lat: number; lon: number };
+export type MapMessage = { type: 'bearing'; degrees: number } | { type: 'progress'; stage: MapStage } | { type: 'ready' } | { type: 'tiles' } | { type: 'error'; code: 'webgl' | 'load' | 'auth' } | { type: 'select'; id: number } | { type: 'pick'; lat: number; lon: number };
 
 export function parseMapMessage(raw: string, places: readonly MapPlace[], allowPick = false): MapMessage | null {
   if (raw.length > 1024) return null;
@@ -18,7 +18,8 @@ export function parseMapMessage(raw: string, places: readonly MapPlace[], allowP
     const value = JSON.parse(raw);
     if (!value || typeof value !== 'object') return null;
     if (value.type === 'progress' && ['document', 'library', 'style', 'sources'].includes(value.stage)) return { type: 'progress', stage: value.stage };
-    if (value.type === 'tile-status' && typeof value.rendered === 'boolean' && typeof value.sourceRequested === 'boolean' && typeof value.sourceLoaded === 'boolean') return { type: 'tile-status', rendered: value.rendered, sourceRequested: value.sourceRequested, sourceLoaded: value.sourceLoaded };
+    if (value.type === 'bearing' && Number.isFinite(value.degrees) && Math.abs(value.degrees) <= 360)
+      return { type: 'bearing', degrees: value.degrees };
     if (value.type === 'tiles') return { type: 'tiles' };
     if (value.type === 'ready') return { type: 'ready' };
     if (value.type === 'error' && ['webgl', 'load', 'auth'].includes(value.code)) return { type: 'error', code: value.code };

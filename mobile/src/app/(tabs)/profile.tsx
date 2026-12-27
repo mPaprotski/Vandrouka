@@ -1,3 +1,4 @@
+import { MapSettings } from '../../map/MapConsent';
 import { ChoiceGroup } from '../../components/ui/ChoiceGroup';
 import { Text } from '../../components/ui/ThemedText';
 import {ExplorationPanel} from '../../components/ExplorationPanel';
@@ -22,6 +23,7 @@ const styles = useStyles();
   <Text style={styles.title}>Оформление</Text>
   <ChoiceGroup label="Оформление" value={theme.preference} onSelect={theme.setPreference}
     options={[['system','Системная'],['light','Светлая'],['dark','Тёмная']]} />
+  <MapSettings />
   {theme.error && <Text accessibilityRole="alert" style={styles.error}>{theme.error}</Text>}
   {state.status==='loading' &&<LoadingState/>}
   {state.status==='authenticated'&&<View style={styles.panel}>

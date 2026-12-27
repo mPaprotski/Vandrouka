@@ -1,0 +1,19 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'by.vandrouka.maps'
+version = '1.0.0'
+
+def online = providers.environmentVariable('VANDROUKA_MAPKIT').orNull == '1'
+android {
+  namespace 'by.vandrouka.maps'
+  sourceSets.main.java.srcDir(online ? 'src/online/java' : 'src/offline/java')
+  if (online) {
+    defaultConfig { minSdk 26 }
+  }
+}
+dependencies {
+  if (online) implementation 'com.yandex.android:maps.mobile:4.45.0-lite'
+}

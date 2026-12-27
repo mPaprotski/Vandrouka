@@ -1,3 +1,4 @@
+import { clusterScript } from './clusters.ts';
 import {streets} from './streets.ts';
 import {palettes} from '../design/palettes.ts';
 
@@ -8,9 +9,8 @@ export function offlineMap(dark:boolean,allowPick:boolean){
  return `<!doctype html><html lang="ru"><head>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <style>footer{position:fixed;bottom:2px;right:4px;font-size:10px;background:${c.surface};padding:3px}body{margin:0;background:${c.land};color:${c.primary};font:14px system-ui}
-canvas{touch-action:none;display:block}aside{position:fixed;right:10px;top:40%;display:grid;gap:6px}
-button{color:inherit;background:${c.surface};border:1px solid ${c.border};border-radius:12px;width:44px;height:44px;font-size:23px}</style>
-</head><body><canvas></canvas><footer>© OpenStreetMap contributors · ODbL 1.0</footer><aside><button onclick="zoom(1.7)">+</button><button onclick="zoom(1/1.7)">−</button></aside>
+canvas{touch-action:none;display:block}</style>
+</head><body><canvas></canvas><footer>© OpenStreetMap contributors · ODbL 1.0</footer>
 <script>
 var canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d'),places=[],route,user,old=false;
 var w,h,x=27.56,y=53.9,scale=.04,follow=true,drag=null;
@@ -56,7 +56,10 @@ function drawStreets(){
  ctx.fillStyle='${c.label}';ctx.strokeStyle='${c.land}';ctx.lineWidth=3;
  labels.forEach(function(l){ctx.strokeText(l[0],l[1],l[2],140);ctx.fillText(l[0],l[1],l[2],140)})
 }
+${clusterScript}
+var visiblePlaces=[];
 function draw(){
+ visiblePlaces=groupPlaces(places,p=>{const [x,y]=project(p.lon,p.lat);return {x,y}},scale<4);
  ctx.clearRect(0,0,w,h);
  var metres=Math.pow(10,Math.floor(Math.log10(150/scale)));
  if(metres*scale<40)metres*=5;
@@ -70,10 +73,11 @@ function draw(){
    route.lines.forEach(function(line){ctx.beginPath();line.forEach(function(p,i){var a=project(p[0],p[1]);if(i)ctx.lineTo(a[0],a[1]);else ctx.moveTo(a[0],a[1])});ctx.stroke()});
    dot(project(route.start.lon,route.start.lat),13,'${c.location}','С')
  }
- places.forEach(function(p){dot(project(p.lon,p.lat),p.selected?17:12,p.pending?'${c.accent}':p.visited?'#397855':'${c.action}',p.pending?'…':p.order|| (p.visited?'✓':'•'))});
- if(user){var p=project(user.longitude,user.latitude);if(!old&&user.accuracy)dot(p,user.accuracy*scale,'#2477e827');dot(p,11,'white');dot(p,8,old?'#838890':'#2477e8')}
+ visiblePlaces.forEach(function(p){if(p.count){dot(project(p.lon,p.lat),19,"${c.location}",p.count);return}dot(project(p.lon,p.lat),p.selected?17:12,p.pending?'${c.accent}':p.visited?'${c.success}':'${c.action}',p.pending?'…':p.order|| (p.visited?'✓':'•'))});
+ if(user){var p=project(user.longitude,user.latitude);if(!old&&user.accuracy)dot(p,user.accuracy*scale,'${c.location}27');dot(p,11,'${c.surface}');dot(p,8,old?'${c.secondary}':'${c.location}')}
  ctx.fillStyle='${c.primary}';ctx.font='12px system-ui';ctx.textAlign='left';ctx.fillText('Сетка '+(metres>=1000?metres/1000+' км':metres+' м'),12,h-13)
 }
+window.zoomBy = delta => zoom(2 ** delta);
 function zoom(f){scale=Math.max(.0005,Math.min(5,scale*f));draw()}
 window.fitWalk=function(){
  if(!route)return;
@@ -97,8 +101,9 @@ canvas.onpointermove=function(e){if(!drag)return;follow=false;x=drag.x-(e.client
 canvas.onpointerup=function(e){
  if(!drag)return;var tap=Math.hypot(e.clientX-drag.a,e.clientY-drag.b)<7;drag=null;if(!tap)return;
  var hit=null,best=22;
- places.forEach(function(p){var a=project(p.lon,p.lat),d=Math.hypot(a[0]-e.clientX,a[1]-e.clientY);if(d<best){best=d;hit=p}});
- if(hit)send({type:'select',id:hit.id});
+ visiblePlaces.forEach(function(p){var a=project(p.lon,p.lat),d=Math.hypot(a[0]-e.clientX,a[1]-e.clientY);if(d<best){best=d;hit=p}});
+ if(hit&&hit.count){follow=false;x=hit.lon;y=hit.lat;zoom(4)}
+ else if(hit)send({type:'select',id:hit.id});
  else if(${allowPick})send({type:'pick',lon:x+(e.clientX-w/2)/(65500*scale),lat:y-(e.clientY-h/2)/(111200*scale)})
 };
 window.reportMapStatus=function(){send({type:'tiles'})};

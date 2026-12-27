@@ -1,3 +1,4 @@
+import { useMapDecision } from '../../map/MapConsent';
 import {usePendingPlaces} from '../../sync/engine';
 import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
 import { Text, TextInput } from '../../components/ui/ThemedText';
@@ -30,6 +31,7 @@ function ExploreContent({ owner, session, initialFilter }: { initialFilter: Visi
   const [filter, setFilter] = useState<VisitFilter>(initialFilter);
   const [query, setQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
+  const { choice } = useMapDecision();
   const [mode, setMode] = useState<'map' | 'list'>('map');
   const [selected, setSelected] = useState<number>();
   const [settingsError, setSettingsError] = useState<string>();
@@ -40,12 +42,11 @@ function ExploreContent({ owner, session, initialFilter }: { initialFilter: Visi
     .map(place => ({ ...place,  ...(ids ? { visited: ids.has(place.id) } : {}), selected: place.id === selected })), [catalog.data, ids, filter, query, selected]);
   const place = places.find(item => item.id === selected);
   const location = useForegroundLocation();
-  const [centerRequest, setCenterRequest] = useState(0);
   const open = (id: number) => router.push({ pathname: '/places/[id]', params: { id: String(id) } });
   const chip = (active: boolean) => ({ backgroundColor: active ? colors.action : colors.surface, borderWidth: 1, borderColor: active ? colors.action : colors.border, borderRadius: 6, paddingVertical: 8, paddingHorizontal: 12, minHeight: 48, justifyContent: 'center' as const });
   return <SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1, backgroundColor: colors.background }}>
     <View style={{ flex: 1 }}>
-      {mode === 'map' && <PlacesMap centerRequest={centerRequest} topInset={120} places={places} onSelect={setSelected} onShowList={() => setMode('list')} />}
+      {mode === 'map' && <PlacesMap topInset={120} places={places} onSelect={setSelected} onShowList={() => setMode('list')} />}
       <View style={{ ...(mode === 'map' ? { position: 'absolute' as const, top: 12, left: 12, right: 12, zIndex: 1 } : { margin: 12 }), gap: 8, display: place && mode === 'map' ? 'none' : 'flex' }}>
         <View style={{ flexDirection: 'row', alignSelf: 'center', width: 220, padding: 3, backgroundColor: colors.surface, borderRadius: 8, borderWidth: 1, borderColor: colors.border }}>
           {(['map', 'list'] as const).map(value => <Pressable key={value} accessibilityRole="button" accessibilityState={{selected: mode === value}} onPress={() => setMode(value)} style={{flex: 1, minHeight: 44, borderRadius: 8, backgroundColor: mode === value ? colors.action : 'transparent', justifyContent: 'center', alignItems: 'center'}}><Text style={{fontSize: 13, fontWeight: '600', color: mode === value ? colors.onAction : colors.primary}}>{value === 'map' ? 'Карта' : 'Список'}</Text></Pressable>)}
@@ -63,7 +64,7 @@ function ExploreContent({ owner, session, initialFilter }: { initialFilter: Visi
       <Animated.View key={mode === 'map' && place ? place.id : 'filters'} pointerEvents="box-none"
         entering={place && mode === 'map' && !reducedMotion ? FadeIn.duration(180) : undefined}
         style={place && mode === 'map'
-          ? { position: 'absolute', bottom: 16, left: 12, right: 12, gap: 16, maxHeight: '90%' }
+          ? choice === 'yandex' ? { margin: 12, gap: 10, maxHeight: '45%' } : { position: 'absolute', bottom: 16, left: 12, right: 12, gap: 16, maxHeight: '90%' }
           : { paddingHorizontal: 12, paddingVertical: 8, gap: 8, backgroundColor: colors.background }}>
         {location.state.status === 'error' && <View style={{ padding: 12, borderRadius: 14, backgroundColor: colors.surface, gap: 8 }}><Text accessibilityRole="alert" style={{ color: colors.error }}>{location.state.message}</Text>{location.state.blocked && <AppButton title="Настройки геолокации" onPress={() => void Linking.openSettings().catch(() => setSettingsError('Не удалось открыть настройки.'))} />}</View>}
         {settingsError && <Text style={{ color: colors.error, backgroundColor: colors.surface }}>{settingsError}</Text>}
@@ -71,7 +72,6 @@ function ExploreContent({ owner, session, initialFilter }: { initialFilter: Visi
           <Pressable accessibilityRole="button" accessibilityState={{expanded: searchOpen}} onPress={() => setSearchOpen(old => !old)} style={chip(searchOpen)}><Text style={{color: searchOpen ? colors.onAction : colors.primary}}>Поиск</Text></Pressable>
           {([['all', 'Все'], ['visited', 'Мои места'], ['unvisited', 'Новые']] as const).map(([value, label]) => <Pressable key={value} accessibilityRole="button" accessibilityState={{selected: filter === value, disabled: owner !== null && !ids && value !== 'all'}} disabled={owner !== null && !ids && value !== 'all'} onPress={() => {if (owner === null && value !== 'all') router.navigate('/profile'); else {setFilter(value);setSelected(undefined);}}} style={chip(filter === value)}><Text style={{color: filter === value ? colors.onAction : colors.primary}}>{label}</Text></Pressable>)}
           <Pressable accessibilityRole="button" onPress={() => router.push('/walks')} style={chip(false)}><Text style={{color: colors.primary}}>Прогулка</Text></Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="Моё местоположение" onPress={() => { setCenterRequest(n => n + 1); void location.locate(); }} style={chip(false)}><Text style={{color: colors.primary}}>Моё положение</Text></Pressable>
         </ScrollView>}
         {place && mode === 'map' && <ScrollView style={{ flexShrink: 1, flexGrow: 0 }}><PlaceCard place={place} photo={owner !== null && visits.state.status === 'ready' && visits.state.photos.has(place.id) ? { id: visits.state.photos.get(place.id)!, owner, session } : undefined} visited={place.visited} onPress={() => open(place.id)} hideAction /></ScrollView>}
         {place && mode === 'map' && <View style={{flexDirection: 'row', gap: 8}}><View style={{flex: 1}}><AppButton title="Подробнее" onPress={() => open(place.id)} /></View><View style={{flex: 1}}><AppButton title="Закрыть" variant="secondary" onPress={() => setSelected(undefined)} /></View></View>}
