@@ -1959,6 +1959,18 @@ paths:
       x-implementation-status: implemented
       tags:
       - Catalog
+  /v1/cities/minsk/catalog-version:
+    get:
+      operationId: minskCatalogVersion
+      responses:
+        '200':
+          description: Opaque change indicator for the active Minsk map
+          content:
+            application/json:
+              schema:
+                type: string
+        '500':
+          description: Catalog unavailable
   /v1/cities:
     get:
       operationId: listCities
@@ -2432,7 +2444,14 @@ paths:
           $ref: '#/components/responses/Error'
   /v1/me/exploration:
     get:
-      summary: Private lifetime discoveries, achievements and fixed thematic collection
+      summary: Private discoveries, achievements, historic center and category collections
+      parameters:
+      - name: collections
+        in: query
+        description: Use categories for complete collections. Older clients receive up to ten groups of at most fifty places.
+        schema:
+          type: string
+          enum: [categories]
       x-implementation-status: implemented
       security:
       - BearerAuth: []
@@ -4502,12 +4521,10 @@ components:
         total:
           type: integer
           minimum: 1
-          maximum: 50
         visited: *id009
         completed_at: *id010
         places:
           type: array
-          maxItems: 50
           items:
             $ref: '#/components/schemas/CollectionPlace'
     Exploration:
@@ -4526,7 +4543,6 @@ components:
             $ref: '#/components/schemas/DiscoveryAchievement'
         collections:
           type: array
-          maxItems: 10
           items:
             $ref: '#/components/schemas/DiscoveryCollection'
     WalkSnapshot:

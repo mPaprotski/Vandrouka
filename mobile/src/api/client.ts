@@ -84,10 +84,9 @@ export function decodeExploration(value:unknown):Exploration{
   const c=object(raw),code=named(c.code),total=integer(c.total),visited=integer(c.visited,0),seen=new Set<string>();
   const places=array(c.places,raw=>{const p=object(raw),slug=named(p.slug),id=p.place_id===null?null:integer(p.place_id),available=boolean(p.available),visited=boolean(p.visited);if(seen.has(slug)||(id===null&&(available||visited)))return invalid();seen.add(slug);return {slug,name:named(p.name),place_id:id,available,visited};});
   const completed=c.completed_at===null?null:timestamp(c.completed_at);
-  if(collectionCodes.has(code)||places.length!==total||total>50||visited!==places.filter(p=>p.visited).length||(completed!==null)!==(visited===total))return invalid();collectionCodes.add(code);
+  if(collectionCodes.has(code)||places.length!==total||visited!==places.filter(p=>p.visited).length||(completed!==null)!==(visited===total))return invalid();collectionCodes.add(code);
   return {code,name:named(c.name),city:named(c.city),total,visited,completed_at:completed,places};
  });
- if(collections.length>10)return invalid();
  return {discovered_places:count,achievements,collections};
 }
 export type RequestOptions = { uploadKey?:string; signal?: AbortSignal; timeoutMs?: number };
@@ -277,7 +276,7 @@ export function createApiClient(options: { baseUrl?: string; fetcher?: typeof fe
     oauth: createOAuthAPI(request,options.baseUrl === undefined ? getApiBaseUrl() : parseApiBaseUrl(options.baseUrl)),
     quests: createQuestApi(request),
     walks: createWalkApi(request),
-    getExploration:(accessToken:string,o?:RequestOptions)=>request('/v1/me/exploration',decodeExploration,o,{accessToken}),
+    getExploration:(accessToken:string,o?:RequestOptions)=>request('/v1/me/exploration?collections=categories',decodeExploration,o,{accessToken}),
     deleteAccount:(password:string,accessToken:string,o?:RequestOptions)=>request('/v1/me',()=>undefined,o,{method:'DELETE',body:{password},accessToken}),
     hideVisit:(id:number,accessToken:string,o?:RequestOptions)=>{
       if(!Number.isSafeInteger(id)||id<1)throw new ApiError('invalid_request','Некорректное посещение.');
@@ -330,6 +329,7 @@ export function createApiClient(options: { baseUrl?: string; fetcher?: typeof fe
     }, o),
     listCities: (o?: RequestOptions) => request('/v1/cities', value => array(object(value).cities, city), o),
     listCategories: (citySlug: string, o?: RequestOptions) => request(`/v1/cities/${slug(citySlug)}/categories`, value => array(object(value).categories, category), o),
+    catalogVersion:(signal:AbortSignal)=>request('/v1/cities/minsk/catalog-version',named,{signal,timeoutMs:8000}),
     listPlaces: (citySlug: string, filters: { category?: string; query?: string } = {}, o?: RequestOptions) => {
       const query = new URLSearchParams();
       if (filters.category) query.set('category', slug(filters.category));

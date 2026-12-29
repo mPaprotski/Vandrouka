@@ -24,6 +24,9 @@ func RegisterExploration(r chi.Router, authentication AuthService, service Explo
 			failure(w, err)
 			return
 		}
+		if r.URL.Query().Get("collections") != "categories" {
+			state.Collections = exploration.LegacyCollections(state.Collections)
+		}
 		JSON(w, 200, state)
 	})
 }

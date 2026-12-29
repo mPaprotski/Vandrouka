@@ -21,6 +21,6 @@ test('reject impossible or duplicate awards and partial/fake completion response
 });
 test('exploration is authenticated GET without a client owner; offline is an error',async()=>{
  let call;const api=createApiClient({baseUrl:'http://api.test',fetcher:async(url,init)=>{call={url,init};return Response.json(state());}});
- await api.getExploration('A'.repeat(43));assert.equal(call.url,'http://api.test/v1/me/exploration');assert.equal(call.init.headers.Authorization,'Bearer '+'A'.repeat(43));assert.equal(call.init.body,undefined);
+ await api.getExploration('A'.repeat(43));assert.equal(call.url,'http://api.test/v1/me/exploration?collections=categories');assert.equal(call.init.headers.Authorization,'Bearer '+'A'.repeat(43));assert.equal(call.init.body,undefined);
  const offline=createApiClient({baseUrl:'http://api.test',fetcher:async()=>{throw TypeError('offline');}});await assert.rejects(offline.getExploration('A'.repeat(43)),e=>e.kind==='network');
 });

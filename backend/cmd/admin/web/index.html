@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,"><title>Vandrouka · Каталог Минска</title>
+<link rel="stylesheet" href="maplibre-gl.css"><link rel="stylesheet" href="editor.css">
+<header><strong>Vandrouka</strong> <span class="city">Каталог Минска</span> <div id="searchBox" role="search">
+<input id="placeSearch" type="search" role="combobox" aria-label="Поиск по названию" aria-controls="matches" aria-expanded="false" aria-autocomplete="list" autocomplete="off" placeholder="Поиск по названию" disabled>
+<div id="matches" role="listbox" aria-label="Найденные места" hidden></div>
+</div>
+<button type="button" id="count" aria-haspopup="dialog" aria-controls="categoryPlaces" title="Открыть все места" disabled>Все места</button><button type="button" id="trashButton">Корзина</button></header>
+<dialog id="categoryPlaces" aria-labelledby="placesTitle">
+<button class="secondary" type="button" id="closePlaces" autofocus>Закрыть</button>
+<h2 id="placesTitle"></h2>
+<input id="listSearch" type="search" placeholder="Поиск по названию" aria-label="Поиск в списке мест" autocomplete="off" aria-controls="placesList">
+<section id="listFilters" aria-label="Категории в списке">
+<div id="listOptions"></div>
+<button type="button" class="secondary" id="clearListFilters" disabled>Сбросить фильтры</button>
+</section>
+<small id="placesTotal" role="status"></small>
+<div id="placesList"></div>
+</dialog>
+<dialog id="trash" aria-labelledby="trashTitle">
+<button type="button" id="closeTrash" class="secondary">Закрыть</button>
+<h2 id="trashTitle">Корзина</h2>
+<div id="trashStatus" role="status"></div>
+<section id="trashList"></section>
+</dialog>
+<main><div class="mapArea"><section id="map" aria-label="Карта Минска"></section>
+<div id="filters">
+<button type="button" id="filterButton" aria-controls="filterPanel" aria-expanded="false" disabled>Категории</button>
+<section id="filterPanel" hidden aria-label="Фильтр по категориям">
+<small>Показать места хотя бы из одной выбранной категории</small>
+<button id="manageCategories" class="secondary" type="button">Управление категориями</button>
+<div id="filterOptions"></div>
+<button type="button" id="resetFilters" class="secondary" disabled>Сбросить фильтры</button>
+</section>
+</div></div>
+<form id="editor">
+<button type="button" id="cancel" hidden>Отмена</button><h1>Новое место</h1>
+<p id="locationText">Нажмите на карту, чтобы выбрать место</p>
+<label>Название<input name="name" required maxlength="300" placeholder="Например, Лошицкий парк"></label>
+<label>Идентификатор<input name="slug" required pattern="[a-z0-9]+(-[a-z0-9]+)*" maxlength="200" placeholder="loshitsa-park"></label>
+<label>Описание<textarea name="summary" required rows="3" maxlength="4000"></textarea></label>
+<div><label>Осмотр, мин<input name="minutes" type="number" value="20" required min="1" max="1440"></label>
+<label>Важность, 1–5<input name="importance" type="number" value="3" required min="1" max="5"></label></div>
+<label><input type="checkbox" name="mustSee"> Обязательно посетить</label>
+<label><input type="checkbox" name="booking"> Нужна предварительная запись</label>
+<section id="details"></section><footer><output role="status"></output><button type="submit" disabled>Добавить место</button><button type="button" id="removePlace" hidden>Удалить с карты</button></footer>
+</form></main>
+<dialog id="categoryDialog" aria-labelledby="categoryTitle">
+<button class="secondary" type="button" id="closeCategories">Закрыть</button>
+<h2 id="categoryTitle">Категории</h2>
+<div id="categoryList"></div>
+<button type="button" id="newCategory" class="secondary">+ Новая категория</button>
+<form id="categoryForm">
+<h3 id="categoryMode">Новая категория</h3>
+<label>Название<input id="categoryName" required maxlength="200" placeholder="Например, Смотровые площадки"></label>
+<div class="colorRow">
+<label>Цвет<input id="categoryColor" type="color" value="#bf3987"></label>
+<label>Код цвета<input id="categoryHex" pattern="#[a-fA-F0-9]{6}" maxlength="7" value="#bf3987" required></label>
+</div>
+<button type="submit" id="saveCategory">Создать категорию</button>
+<button type="button" id="removeCategory" hidden>Удалить категорию</button>
+<div role="status" id="categoryStatus"></div>
+</form>
+</dialog>
+<dialog id="categoryDeleteDialog" aria-labelledby="categoryDeleteTitle" aria-describedby="categoryDeleteName categoryDeleteNote">
+<h2 id="categoryDeleteTitle">Удалить категорию?</h2>
+<b id="categoryDeleteName"></b>
+<p id="categoryDeleteNote"></p>
+<label id="replacementLabel">Перенести точки в категорию
+<select id="replacementCategory"></select></label>
+<div class="pair"><button type="button" id="cancelCategoryDelete" autofocus>Отмена</button>
+<button type="button" id="confirmCategoryDelete">Удалить</button></div>
+</dialog>
+<dialog id="purgeDialog" aria-labelledby="purgeTitle" aria-describedby="purgeName purgeNote">
+<h2 id="purgeTitle">Удалить место навсегда?</h2>
+<b id="purgeName"></b>
+<p id="purgeNote">Карточка и все её данные будут удалены. Восстановить место из корзины будет невозможно.</p>
+<div class="pair"><button type="button" id="cancelPurge" autofocus>Отмена</button>
+<button type="button" id="confirmPurge">Удалить навсегда</button></div>
+</dialog>
+<dialog id="deleteDialog" aria-labelledby="deleteTitle" aria-describedby="deleteNote">
+<h2 id="deleteTitle">Удалить место с карты?</h2>
+<b id="deleteName"></b>
+<p id="deleteNote">Место исчезнет с карты и из активного каталога. История посещений сохранится.</p>
+<div class="pair"><button type="button" id="keepPlace" autofocus>Отмена</button>
+<button type="button" id="confirmDelete">Удалить</button></div>
+</dialog>
+<script src="maplibre-gl.js"></script><script src="editor.js"></script></html>

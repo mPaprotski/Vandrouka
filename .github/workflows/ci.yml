@@ -145,6 +145,8 @@ jobs:
           go run ./cmd/migrate up
           test "$(psql "$POSTGRES_DSN" -Atc "SELECT count(*) FROM places")" = 110
           test "$(psql "$POSTGRES_DSN" -Atc "SELECT count(*) FROM places WHERE requires_booking")" = 3
+          test "$(psql "$POSTGRES_DSN" -Atc "SELECT count(*) FROM categories WHERE color ~ '^#[0-9a-f]{6}$'")" = 6
+          go run ./cmd/migrate down
           go run ./cmd/migrate down
           test "$(psql "$POSTGRES_DSN" -Atc "SELECT count(*) FROM places WHERE length(editorial->>'story') > 0")" = 10
           test "$(psql "$POSTGRES_DSN" -Atc "SELECT count(*) FROM opening_hours WHERE close_time='24:00'")" = 63

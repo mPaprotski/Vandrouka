@@ -1,5 +1,5 @@
 import { Text } from './ui/ThemedText';
-import {useCallback} from 'react';
+import {useCallback,useState} from 'react';
 import { StyleSheet, View } from 'react-native';
 import {router} from 'expo-router';
 import {api} from '../api/client';
@@ -10,6 +10,7 @@ import {ErrorState,LoadingState} from './ui/ContentState';
 import { useTheme } from './ui/theme';
 export function ExplorationPanel({owner,session}:{owner:number;session:SessionController}){
 const styles = useStyles();
+ const [expanded,setExpanded]=useState<string|null>(null);
 
  const load=useCallback((signal:AbortSignal)=>session.withAccess(token=>api.getExploration(token,{signal}),owner),[owner,session]);
  const {state,retry}=usePrivateResource(load);
@@ -26,7 +27,8 @@ const styles = useStyles();
   <Text accessibilityRole="header" style={styles.title}>Коллекции</Text>
   {state.data.collections.map(c=><View key={c.code} style={styles.card}>
    <Text style={styles.name}>{c.name}</Text><Text style={styles.note}>{c.completed_at?'✓ Коллекция собрана':`${c.visited} из ${c.total} мест`}</Text>
-   {c.places.map(p=><View key={p.slug} style={styles.group}>
+   <AppButton variant="secondary" title={expanded===c.code?'Свернуть':'Показать места'} onPress={()=>setExpanded(expanded===c.code?null:c.code)}/>
+   {expanded===c.code && c.places.map(p=><View key={p.slug} style={styles.group}>
     <Text style={styles.note}>{p.visited?'✓':'○'} {p.name}</Text>
     {p.available&&p.place_id!==null?<AppButton title="О месте" variant="secondary" onPress={()=>router.push({pathname:'/places/[id]',params:{id:p.place_id!}})}/>:<Text style={styles.note}>Место временно недоступно в каталоге.</Text>}
    </View>)}

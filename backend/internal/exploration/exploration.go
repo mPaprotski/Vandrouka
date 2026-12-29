@@ -17,6 +17,7 @@ type Achievement struct {
 	EarnedAt *time.Time `json:"earned_at"`
 }
 type CollectionPlace struct {
+	visitedAt *time.Time
 	Slug      string `json:"slug"`
 	Name      string `json:"name"`
 	PlaceID   *int64 `json:"place_id"`
@@ -96,7 +97,11 @@ func (p Postgres) Read(ctx context.Context, owner int64) (State, error) {
 	if err != nil {
 		return state, err
 	}
-	state.Collections = []Collection{collection}
+	groups, err := readCategories(ctx, tx, owner, "minsk")
+	if err != nil {
+		return state, err
+	}
+	state.Collections = append([]Collection{collection}, groups...)
 	return state, tx.Commit(ctx)
 }
 

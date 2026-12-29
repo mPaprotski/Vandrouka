@@ -10,6 +10,17 @@ import (
 // Change detectors only, never authentication credentials. Include hidden visits
 // and deleted photos so a second device invalidates its diary even without a new walk.
 func RegisterSyncManifest(r chi.Router, authentication AuthService, pool *pgxpool.Pool) {
+	r.Get("/v1/cities/minsk/catalog-version", func(w http.ResponseWriter, r *http.Request) {
+		var revision string
+		err := pool.QueryRow(r.Context(), `SELECT count(*)::text || ':' || coalesce(max(p.updated_at)::text,'')
+ FROM places p JOIN cities c ON c.id=p.city_id WHERE c.slug='minsk' AND p.is_active`).Scan(&revision)
+		if err != nil {
+			failure(w, err)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		JSON(w, 200, revision)
+	})
 	r.Get("/v1/me/sync", func(w http.ResponseWriter, r *http.Request) {
 		user, ok := authenticateRequest(w, r, authentication)
 		if !ok {
