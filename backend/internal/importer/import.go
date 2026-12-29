@@ -147,6 +147,11 @@ func save(ctx context.Context, tx pgx.Tx, cityID int64, p Place, categories map[
 			return err
 		}
 	}
+	return ReplaceDetails(ctx, tx, id, p, categories)
+}
+
+// ReplaceDetails writes the validated child collections in the caller's transaction.
+func ReplaceDetails(ctx context.Context, tx pgx.Tx, id int64, p Place, categories map[string]int64) error {
 	for _, table := range []string{"place_categories", "opening_hours", "opening_exceptions", "ticket_prices", "place_links"} {
 		if _, err := tx.Exec(ctx, "DELETE FROM "+table+" WHERE place_id=$1", id); err != nil {
 			return err

@@ -97,6 +97,11 @@ func validateIntervals(hours []string) error {
 }
 
 func (p Place) Validate(categories map[string]int64, city string, now time.Time) error {
+	return p.ValidateCatalog(categories, city, now, true)
+}
+
+// ValidateCatalog allows existing catalog entries without a published source.
+func (p Place) ValidateCatalog(categories map[string]int64, city string, now time.Time, requireSource bool) error {
 	if !slugPattern.MatchString(p.Slug) {
 		return fmt.Errorf("invalid slug %q", p.Slug)
 	}
@@ -181,7 +186,7 @@ func (p Place) Validate(categories map[string]int64, city string, now time.Time)
 		}
 		kinds[price.Kind] = true
 	}
-	if len(p.Links) == 0 {
+	if requireSource && len(p.Links) == 0 {
 		return fmt.Errorf("at least one source link is required")
 	}
 	urls := map[string]bool{}

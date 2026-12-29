@@ -35,7 +35,7 @@ function ExploreContent({ owner, session, initialFilter }: { initialFilter: Visi
   const [mode, setMode] = useState<'map' | 'list'>('map');
   const [selected, setSelected] = useState<number>();
   const [settingsError, setSettingsError] = useState<string>();
-  const catalog = usePlaces();
+  const catalog = usePlaces(true);
   const ids = useMemo(() => visits.state.status === 'ready' ? new Set([...visits.state.ids, ...pendingPlaces]) : null, [visits.state,pendingPlaces]);
   const places = useMemo(() => filterVisited(catalog.data ?? [], ids, ids ? filter : 'all')
     .filter(place => `${place.name} ${place.summary} ${place.address ?? ''}`.toLocaleLowerCase('ru').includes(query.trim().toLocaleLowerCase('ru')))
